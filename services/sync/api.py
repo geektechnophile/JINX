@@ -40,7 +40,8 @@ def _err(code, message, status=400, retry=False):
 def create_app():
     app = FastAPI()
     store = Store(os.environ.get("JINX_SYNC_DB", "/data/sync/sync.db"))
-    client = httpx.Client(timeout=30)
+    from jinx_runtime import http as c_http
+    client = c_http.client()
     app.state.store, app.state.client = store, client
 
     # ---- helpers ----

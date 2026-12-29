@@ -10,6 +10,7 @@ import time
 from datetime import datetime, timedelta, timezone
 
 import jinx_guard as guard
+from jinx_runtime import http as c_http
 from agent.graph import BUDGETS, Runner
 
 RETRY_1, RETRY_2 = 30, 300                        # seconds (section 8.4)
@@ -191,7 +192,7 @@ class Agent:
         """Time the whisper against the real voice service (section 8.6 stage 7)."""
         import httpx
         base = os.environ.get("VOICE_URL", "http://voice:8000")
-        with httpx.Client(timeout=60) as client:
+        with c_http.client("", "slow") as client:
             r = client.post(f"{base}/internal/v1/speak", json={"text": text})
             r.raise_for_status()
             return r.json()

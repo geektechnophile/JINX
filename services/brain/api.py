@@ -122,13 +122,13 @@ def create_app(ollama_url=None, memory_url=None):
     url = ollama_url or os.environ.get("OLLAMA_URL", "http://ollama:11434")
     provider = c_modules.binding(cfg, "llm")             # ollama, or fake: no weights, same brain
     ollama = Ollama(url) if provider == "ollama" else _fake_llm()
-    memory = httpx.AsyncClient(base_url=memory_url or os.environ.get("MEMORY_URL", "http://memory:8000"), timeout=30,
-                               trust_env=False)
+    from jinx_runtime import http as c_http
+    memory = c_http.async_client(memory_url or os.environ.get("MEMORY_URL", "http://memory:8000"), "normal")
     broker = c_vram.Broker(cfg["models"], cfg.get("residency"), loaded=ollama.loaded)
     queue = LLMQueue(ollama, cfg["models"], cfg["agent"]["breaker"], broker=broker)
     running, broker, energy_hold = set(), Broker(), {}
     host_report = {"last": None, "last_message_at": None}
-    agent = httpx.AsyncClient(base_url=os.environ.get("AGENT_URL", "http://agent:8000"), timeout=3)
+    agent = c_http.async_client(os.environ.get("AGENT_URL", "http://agent:8000"), "fast")
 
     async def ask_agent(path, body):
         """The agent answers or nothing happens; it is never in the way of an answer."""

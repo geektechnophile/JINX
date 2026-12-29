@@ -5,7 +5,7 @@ the network: `jinx_runtime.netguard` refuses outside addresses at import time.
 """
 import os
 
-import httpx
+from jinx_runtime import http as c_http
 
 
 class Store:
@@ -15,7 +15,7 @@ class Store:
         self.base = (base or os.environ.get("MEMORY_URL", "http://memory:8000")).rstrip("/")
 
     def _call(self, method, path, **kw):
-        with httpx.Client(timeout=30) as client:
+        with c_http.client() as client:
             r = client.request(method, f"{self.base}{path}", **kw)
             r.raise_for_status()
             return r.json() if r.content else {}
@@ -151,7 +151,7 @@ class Llama:
             body["out"] = out
         if tools is not None:
             body["tools"] = list(tools)
-        with httpx.Client(timeout=120) as client:
+        with c_http.client("", "slow") as client:
             r = client.post(f"{self.base}/internal/v1/llm", json=body)
             r.raise_for_status()
             data = r.json()
@@ -168,7 +168,7 @@ class Events:
 
     def emit(self, type_, payload):
         try:
-            with httpx.Client(timeout=5) as client:
+            with c_http.client("", "fast") as client:
                 client.post(f"{self.base}/internal/v1/events", json={"type": type_, "payload": payload})
         except Exception:
             pass                                  # an event that never arrives changes nothing

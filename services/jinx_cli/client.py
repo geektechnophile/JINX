@@ -7,6 +7,8 @@ from pathlib import Path
 
 import httpx
 
+from jinx_runtime import http as c_http
+
 from jinx_runtime.errors import Fault, fault_from
 
 HELP = """In a chat:
@@ -21,9 +23,10 @@ class Client:
     def __init__(self, url=None, token=None):
         self.session = None                      # the current conversation
         self.token = token or (Path("/token").read_text().strip() if Path("/token").exists() else "none")
-        self.http = httpx.Client(base_url=url or os.environ.get("JINX_URL", "http://127.0.0.1:8400"),
-                                 headers={"Authorization": f"Bearer {self.token}"}, timeout=httpx.Timeout(None, connect=5),
-                                 trust_env=False)
+        # Long reads (a full answer streams for minutes) but a connect that gives up in five
+        # seconds, so `jinx` against a gateway that is not running says so instead of hanging.
+        self.http = c_http.client(url or os.environ.get("JINX_URL", "http://127.0.0.1:8400"), "stream",
+                                  headers={"Authorization": f"Bearer {self.token}"})
 
     def call(self, method, path, body=None):
         try:

@@ -92,7 +92,8 @@ class Index:
         # int8 scalars, kept in RAM: 4x less vector memory for a fraction of a per-cent of recall, and
         # the full vectors stay on disk, so a re-rank is still possible (B13).
         self.quantize = quantize
-        self.http = httpx.Client(base_url=url, headers={"api-key": api_key}, timeout=10, trust_env=False)
+        from jinx_runtime import http as c_http
+        self.http = c_http.client(url, "normal", headers={"api-key": api_key})
         self.dirty, self.ready, self.checked_at, self.down_until = set(), False, None, 0
         self.lock, self.wake, self.stopping = threading.Lock(), threading.Event(), False
 

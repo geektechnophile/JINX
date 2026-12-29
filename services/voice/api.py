@@ -81,8 +81,8 @@ def create_app(stt=None, tts=None, memory_url=None):
         tts = tts or FakeSpeaker()
     stt = stt or WhisperSTT(models, **{k: cfg["models"]["stt"][k] for k in ("compute_type", "threads")})
     tts = tts or KokoroTTS(models, voice=cfg["models"]["tts"]["voice"])
-    memory = httpx.AsyncClient(base_url=memory_url or os.environ.get("MEMORY_URL", "http://memory:8000"),
-                               timeout=30, trust_env=False)
+    from jinx_runtime import http as c_http
+    memory = c_http.async_client(memory_url or os.environ.get("MEMORY_URL", "http://memory:8000"), "normal")
 
     def to_text(pcm):
         text, words = stt.transcribe(bytes(pcm), SAMPLE_RATE)

@@ -29,6 +29,8 @@ import time
 import uuid
 
 import httpx
+
+from jinx_runtime import http as c_http
 import jinx_ladder
 from jinx_speech import AudioClips, SpeechCache, SHAPE_VISEME, lips_to_visemes, parse_speech_chunk, wav_bytes
 from pydantic import BaseModel, Field
@@ -161,7 +163,7 @@ class Router:
         self.audio = AudioClips()          # bounded: see AudioClips
         self.speech = SpeechCache()        # text+voice -> wav, so a repeated sentence is instant
         self.streaming = True              # ask the brain for the answer as it is written
-        self.http = httpx.AsyncClient(timeout=30)
+        self.http = c_http.async_client("", "normal")
         self.last_greet = 0.0              # reconnects must not say hello twice in a row
 
     async def broadcast(self, kind, payload):
