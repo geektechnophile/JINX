@@ -7,8 +7,8 @@ from cryptography.hazmat.primitives.ciphers import Cipher
 from cryptography.hazmat.primitives.ciphers.algorithms import AES
 from cryptography.hazmat.primitives.ciphers.modes import CBC
 
-from common.errors import Fault
-from common.merge import HybridClock
+from jinx_runtime.errors import Fault
+from sync.merge import HybridClock
 from memory import store
 from memory.vault import (Vault, audit, audit_is_intact, derive, device_for, from_recovery_code, open_db, problems,
                           to_recovery_code)

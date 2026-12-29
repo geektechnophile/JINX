@@ -16,7 +16,7 @@ x-app: &app
   dns: ["127.0.0.1"]               # container's own loopback: outside names cannot resolve
   logging: {driver: json-file, options: {max-size: "10m", max-file: "5"}}
   healthcheck:
-    test: ["CMD", "python", "-m", "common.health"]
+    test: ["CMD", "python", "-m", "jinx_runtime.health"]
     interval: 15s
     timeout: 3s
     retries: 4

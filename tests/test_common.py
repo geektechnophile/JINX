@@ -3,12 +3,12 @@ import io, json, socket, subprocess, sys, time
 
 import httpx, pytest
 
-from common.contracts import flat_schema, quote_is_real
-from common.errors import CODES, Fault, fault_from
-from common.measure import report
-from common.netguard import Blocked
-from common.secretscan import scan
-from common.util import clip, tokens, uuid7
+from jinx_contract import flat_schema, quote_is_real
+from jinx_runtime.errors import CODES, Fault, fault_from
+from jinx_cli.measure import report
+from jinx_runtime.netguard import Blocked
+from jinx_runtime.secretscan import scan
+from jinx_runtime.util import clip, tokens, uuid7
 
 
 # ---------- the secret scan ----------
@@ -22,7 +22,7 @@ def test_the_scan_finds_cloud_keys_and_banned_packages(tmp_path, monkeypatch):
     assert scan([str(tmp_path)], env={}) == [f"file {tmp_path / 'leak.txt'}"]
     assert scan([str(tmp_path / "nothing")], env={"OPENAI_API_KEY": "value", "HARMLESS": "x"}) == ["env OPENAI_API_KEY"]
     assert scan([str(tmp_path / "nothing")], env={"HOME_KEY": "sk-" + "z" * 30}) == ["env HOME_KEY"]
-    monkeypatch.setattr("common.secretscan.distributions",
+    monkeypatch.setattr("jinx_runtime.secretscan.distributions",
                         lambda: [type("D", (), {"metadata": {"Name": "openai"}})()])
     assert scan([], env={}) == ["package openai"]
 
@@ -48,7 +48,7 @@ def test_tokens_clip_and_ids():
 
 
 def test_structured_schemas_and_quotes():
-    from common.contracts import SeedCard
+    from jinx_contract import SeedCard
     schema = flat_schema(SeedCard)
     assert "$ref" not in json.dumps(schema) and schema["properties"]["tags"]["maxItems"] == 3
     assert quote_is_real("the invoice app", "I said the invoice app today")
@@ -59,7 +59,7 @@ def test_structured_schemas_and_quotes():
 # ---------- the command line ----------
 @pytest.fixture
 def cli():
-    from common.client import Client
+    from jinx_cli.client import Client
     made = {"calls": [], "replies": []}
 
     def handler(request):

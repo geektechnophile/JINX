@@ -6,12 +6,12 @@ from typing import Annotated, Literal
 from fastapi import Depends, Header
 from pydantic import Field
 
-from common import metrics as c_metrics
-from common.config import config
-from common.contracts import Device, Domain, EnergyState, M
-from common.errors import Fault
-from common.service import make_app
-from common.util import tokens
+from jinx_runtime import metrics as c_metrics
+from jinx_runtime.config import config
+from jinx_contract import Device, Domain, EnergyState, M
+from jinx_runtime.errors import Fault
+from jinx_runtime.app import make_app
+from jinx_runtime.util import tokens
 from memory import backup, progress_engine, store
 import memory.agent_store as agent_store
 from memory.agent_store import iso

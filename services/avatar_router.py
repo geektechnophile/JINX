@@ -464,7 +464,7 @@ async def get_audio(request: Request):
 
 
 async def healthz(_: Request):
-    """The container healthcheck (common.health, with HEALTH_PORT=8765): the router is listening."""
+    """The container healthcheck (jinx_runtime.health, with HEALTH_PORT=8765): the router is listening."""
     return JSONResponse({"ok": True, "sessions": len(router.sessions), "clips": len(router.audio)})
 
 

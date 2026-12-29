@@ -15,10 +15,10 @@ from datetime import datetime, timezone
 import httpx
 from fastapi import WebSocket, WebSocketDisconnect
 
-from common import contracts as c
-from common.config import config
-from common.errors import Fault
-from common.service import make_app
+import jinx_contract as c
+from jinx_runtime.config import config
+from jinx_runtime.errors import Fault
+from jinx_runtime.app import make_app
 
 from voice import prosody, voices
 from voice.stt import WhisperSTT

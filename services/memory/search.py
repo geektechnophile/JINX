@@ -4,7 +4,7 @@ from datetime import datetime, timezone
 
 import httpx
 
-from common.util import clip, tokens
+from jinx_runtime.util import clip, tokens
 from memory.index import QUERY_PREFIX, chunks
 from memory.store import live_text
 

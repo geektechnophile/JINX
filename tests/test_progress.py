@@ -6,7 +6,7 @@ from memory import progress_engine
 
 
 def cfg():
-    from common.config import config
+    from jinx_runtime.config import config
     return config()
 
 

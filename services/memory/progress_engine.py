@@ -10,8 +10,8 @@ import math
 import re
 from datetime import datetime, timedelta, timezone
 
-from common.errors import Fault
-from common.util import now, uuid7
+from jinx_runtime.errors import Fault
+from jinx_runtime.util import now, uuid7
 
 WORKING = re.compile(r"\b(i'?m working on|working on|started|building|draft(?:ed|ing)|making progress on|on it)\b", re.I)
 FINISHED = re.compile(r"\b(finished|shipped|it'?s done|all done|completed|wrapped up|launched|released)\b", re.I)

@@ -4,7 +4,7 @@ The reply starts with a "mood:" line that the model writes and this module's cal
 If it is missing, the persona's own face is used. Transient states (listening, thinking, speaking)
 layer on top and give the desktop UI its animation parameters.
 """
-from common.contracts import ExpressionState
+from jinx_contract import ExpressionState
 
 MOODS = ("neutral", "smile", "smirk", "surprised", "thoughtful", "eye_roll")
 

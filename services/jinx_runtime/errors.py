@@ -16,7 +16,7 @@ CODES = {                             # code: (HTTP status, is it worth trying a
 
 
 class Fault(Exception):
-    """Raise this anywhere. common.service turns it into the right answer."""
+    """Raise this anywhere. jinx_runtime.app turns it into the right answer."""
     def __init__(self, code, message):
         super().__init__(f"{code}: {message}")
         self.code, self.message = code, message

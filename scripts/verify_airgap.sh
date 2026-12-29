@@ -2,7 +2,7 @@
 # Runs the probe inside every JINX container's own network namespace.
 set -uo pipefail
 cd "$(dirname "$0")/.." || exit 1
-probe() { docker run --rm --pull never --network "$1" jinx/app:2.0.0 python -m common.netprobe 2>&1; }
+probe() { docker run --rm --pull never --network "$1" jinx/app:2.0.0 python -m jinx_cli.netprobe 2>&1; }
 
 want=$(docker compose config --services 2>/dev/null | wc -l)
 mapfile -t ids < <(docker compose ps -q 2>/dev/null)

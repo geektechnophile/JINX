@@ -3,8 +3,8 @@ import os
 
 from pydantic import BaseModel, Field
 
-from common.errors import Fault
-from common.service import make_app
+from jinx_runtime.errors import Fault
+from jinx_runtime.app import make_app
 from agent.jobs import Agent
 from agent.store import Events, Llama, Store
 

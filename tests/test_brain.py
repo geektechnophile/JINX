@@ -6,8 +6,8 @@ import pytest
 from brain.llm_queue import Call, LLMQueue
 from brain.ollama import ModelFault, Ollama
 from brain.router import TOOLS, build_prompt, budgets, cut, first_sentence, route, tool_format
-from common.config import config
-from common.errors import Fault
+from jinx_runtime.config import config
+from jinx_runtime.errors import Fault
 from conftest import wait_for
 
 

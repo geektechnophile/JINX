@@ -4,8 +4,8 @@ It holds one long conversation, so that memory and history fill the prompt as th
 """
 import statistics, time
 
-from common.config import config
-from common.errors import Fault
+from jinx_runtime.config import config
+from jinx_runtime.errors import Fault
 
 TARGET = 2.5                      # seconds to the first word, for 95 of 100 prompts (exit gate of Sprint 1)
 FILL = 12                         # prompts that only fill the conversation and are not counted

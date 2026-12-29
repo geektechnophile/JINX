@@ -132,7 +132,7 @@ HOST_MODELS=$host_models docker compose -f docker-compose.yml -f docker-compose.
 docker network rm jinx_setup >/dev/null 2>&1 || true
 
 # ---------- 5. ready ----------
-ok "Secret scan: $(app --network none -v "$PWD/config:/config:ro" "$APP" python -m common.secretscan)"
+ok "Secret scan: $(app --network none -v "$PWD/config:/config:ro" "$APP" python -m jinx_runtime.secretscan)"
 cat <<'END'
 
 Everything is in place. From here on JINX needs no internet.

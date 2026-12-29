@@ -7,7 +7,7 @@ import pytest
 ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT), str(ROOT / "services")]
 
-from common import modules                                             # noqa: E402
+from jinx_runtime import modules                                             # noqa: E402
 
 
 def test_every_service_says_what_it_is_and_what_it_needs():
@@ -63,7 +63,7 @@ def test_one_context_size_per_model_so_ollama_never_reloads_it():
 
 def test_the_shipped_config_adds_up(monkeypatch):
     monkeypatch.setenv("JINX_CONFIG", str(ROOT / "config" / "jinx.yaml"))
-    from common.config import config
+    from jinx_runtime.config import config
 
     assert modules.config_checks(config()) == []
     # and the night role must not be a model that cannot fit next to the day model

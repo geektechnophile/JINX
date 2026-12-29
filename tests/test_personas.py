@@ -5,7 +5,7 @@ import pytest
 
 from brain.expressions import MOODS, MoodStripper, face
 from brain.router import route
-from common.config import config
+from jinx_runtime.config import config
 
 CRITIQUE = {"point": "It will not scale past one shop.", "why": "Every shop has its own prices.", "severity": 4}
 

@@ -4,7 +4,7 @@ from datetime import date, timedelta
 
 import pytest
 
-from common.errors import Fault
+from jinx_runtime.errors import Fault
 from conftest import ROOT
 from memory import backup, store
 from memory.vault import Vault, to_recovery_code

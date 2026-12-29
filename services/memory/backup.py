@@ -8,7 +8,7 @@ import filecmp, logging, os, shutil, sys, time
 from datetime import date
 from pathlib import Path
 
-from common.errors import Fault
+from jinx_runtime.errors import Fault
 from memory.vault import audit, audit_is_intact, derive, from_recovery_code, open_db, problems
 
 log = logging.getLogger("jinx")
@@ -130,7 +130,7 @@ if __name__ == "__main__":
     try:
         action, source, target = sys.argv[1:]
         if action == "copy":
-            from common.config import config
+            from jinx_runtime.config import config
             print(f"Second copy: {', '.join(copy(source, target, config()['retention'])) or 'up to date'}")
         else:
             secret = sys.stdin.readline().strip()

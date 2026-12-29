@@ -1,7 +1,7 @@
 """The agent's two neighbours: the memory's internal store and the brain's internal LLM.
 
 Everything the agent does goes through these two doors (section 7). Nothing here reaches
-the network: `common.netguard` refuses outside addresses at import time.
+the network: `jinx_runtime.netguard` refuses outside addresses at import time.
 """
 import os
 

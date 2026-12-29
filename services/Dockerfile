@@ -9,7 +9,7 @@ COPY requirements.txt .
 RUN pip install --no-cache-dir --no-deps --require-hashes --only-binary :all: -r requirements.txt
 COPY . .
 # The containers run without root and cannot write here, so prepare everything now. A secret in the code stops the build.
-RUN chmod -R a+rX . && python -m compileall -q . && python -m common.secretscan /app
+RUN chmod -R a+rX . && python -m compileall -q . && python -m jinx_runtime.secretscan /app
 USER 1000:1000
 
 # The same image plus pytest, used by scripts/test.sh.

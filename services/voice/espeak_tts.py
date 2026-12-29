@@ -7,7 +7,7 @@ because espeak gives no phoneme timings. Everything runs on the one shared espea
 """
 import ctypes
 
-from common.errors import Fault
+from jinx_runtime.errors import Fault
 
 from voice import espeak_nocopy
 

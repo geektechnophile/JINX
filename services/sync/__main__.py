@@ -1,4 +1,4 @@
-from common.service import run
+from jinx_runtime.app import run
 from sync.api import create_app
 
 

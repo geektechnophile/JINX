@@ -29,11 +29,11 @@ def _avatar_push(persona, mood, state_name):
 from brain.llm_queue import Call, LLMQueue
 from brain.ollama import Ollama
 from brain.router import build_prompt, budgets, cut, first_sentence, route, tool_format
-from common import contracts as c
-from common.config import config
-from common.errors import Fault, fault_from
-from common.service import make_app
-from common.util import now, tokens
+import jinx_contract as c
+from jinx_runtime.config import config
+from jinx_runtime.errors import Fault, fault_from
+from jinx_runtime.app import make_app
+from jinx_runtime.util import now, tokens
 
 log = logging.getLogger("jinx")
 REPLIES = {r.__name__: r for r in (c.Critique, c.ToolChoice, c.Reflection, c.ProgressItems, c.SeedCard, c.LinkVerdict,

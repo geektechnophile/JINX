@@ -11,9 +11,9 @@ from pathlib import Path
 import yaml
 
 from brain.boardroom import PERSONAS, TEMPERATURE, prompt as persona_prompt, style_yaml, synthesis_critiques
-from common.contracts import ToolChoice, flat_schema
-from common.errors import Fault
-from common.util import tokens
+from jinx_contract import ToolChoice, flat_schema
+from jinx_runtime.errors import Fault
+from jinx_runtime.util import tokens
 
 PLAIN = "Reply in plain spoken sentences. No headings unless the user asks for a document."
 SHARE = {"principles": 200, "memory": 850, "recent": 750}      # fast lane (section 9.3)

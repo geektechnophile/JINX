@@ -120,8 +120,8 @@ def summary(folder=None) -> str:
 
 
 def main(argv=()) -> int:
-    """`python -m common.modules` — the table, then the problems, with a non-zero exit code."""
-    from common.config import config
+    """`python -m jinx_runtime.modules` — the table, then the problems, with a non-zero exit code."""
+    from jinx_runtime.config import config
 
     print(summary())
     problems = check() + config_checks(config())

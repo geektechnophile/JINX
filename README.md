@@ -64,7 +64,7 @@ from the phone, and approve/reject on proposals from the wrist.
 
 **A sealed box, and proof of it.**
 Nine containers; only the gateway (`127.0.0.1:8400` for the desktop app, `:8444` TLS for the phone)
-and the avatar (`:8765`) publish anything. An audit hook in `common/netguard.py` refuses sockets and
+and the avatar (`:8765`) publish anything. An audit hook in `jinx_runtime/netguard.py` refuses sockets and
 DNS to anything outside the stack; Caddy refuses web pages on the API; the build runs a secret scan;
 every image and model file is pinned by digest/SHA-256; `scripts/verify_airgap.sh` must print
 `SEALED` for every container.
@@ -114,12 +114,12 @@ sync over TLS), `:8765` (avatar UI WebSocket). Everything else is internal to th
 
 | Path | What is in it |
 |---|---|
-| `services/` | Six of the nine containers share one image: `memory`, `brain`, `agent`, `voice`, `sync`, `avatar_router`, plus shared `common/` (network guard, secret scan, errors, contracts, health, CLI client). The other three are Caddy, Ollama and Qdrant, pinned by digest. |
+| `services/` | Six of the nine containers share one image: `memory`, `brain`, `agent`, `voice`, `sync`, `avatar_router`, plus `jinx_contract/` (the wire schema), `jinx_runtime/` (app factory, network guard, secret scan, errors, health, metrics, module manifests) and `jinx_cli/` (the command-line client and the airgap probe). The other three are Caddy, Ollama and Qdrant, pinned by digest. |
 | `clients/desktop-ui/` | The Jinx avatar UI: React + Three.js, runs in a browser or in Electron. Its own [README](clients/desktop-ui/README.md). |
 | `clients/android/` | Phone, watch and shared code (`npm test` in `clients/android`). |
 | `config/` | `Caddyfile` (the only door), `jinx.yaml` (every knob), `models.lock` (each model pinned by SHA-256). |
 | `scripts/` | `setup_idempotent.sh`, `jinx` (the command line), `verify_airgap.sh`, `restore.sh`, `migrate_to_jinx.sh`, `test.sh`, `check_sprint1.sh`, `firewall.ps1`. |
-| `schemas/`, `services/common/contracts.py` | The shared event and data contracts. |
+| `services/jinx_contract/__init__.py` | The shared event and data contracts (pydantic, one home). |
 | `tests/` | The automated tests and their fakes (Ollama, Qdrant, embeddings, both voice models). |
 | `data/` | Your encrypted state, made by setup. Never in Git. |
 

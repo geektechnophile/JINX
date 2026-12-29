@@ -1,9 +1,9 @@
 """Every write to the database. Each function runs inside one vault.tx(), so it is saved completely or not at all."""
 import json
 
-from common.errors import Fault
-from common.merge import apply_op
-from common.util import now, uuid7
+from jinx_runtime.errors import Fault
+from sync.merge import apply_op
+from jinx_runtime.util import now, uuid7
 
 # Which fields an edit may touch. These names go into SQL, so anything else is refused.
 EDITABLE = {"thought_seeds": {"source_device", "domain", "captured_at", "transcript", "status", "status_changed_at",

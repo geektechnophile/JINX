@@ -34,7 +34,7 @@ scripts/jinx status >/dev/null || die "Start JINX and unlock it first: docker co
 
   hits=
   for service in memory brain agent voice sync; do
-    out=$(docker compose exec -T "$service" python -m common.secretscan 2>&1) || hits+="$service: $out; "
+    out=$(docker compose exec -T "$service" python -m jinx_runtime.secretscan 2>&1) || hits+="$service: $out; "
   done
   if [ -z "$hits" ]; then result 0 "Secret scan" "CLEAN in all 5 services"; else failed=1; result 1 "Secret scan" "$hits"; fi
 

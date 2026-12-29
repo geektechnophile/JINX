@@ -5,7 +5,7 @@ import os, socket, subprocess
 
 import pytest
 
-from common.netguard import Blocked, install_network_guard
+from jinx_runtime.netguard import Blocked, install_network_guard
 
 _installed = []
 

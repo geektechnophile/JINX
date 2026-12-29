@@ -7,7 +7,7 @@ from collections import deque
 from dataclasses import dataclass, field
 
 from brain.ollama import ModelFault
-from common.errors import Fault
+from jinx_runtime.errors import Fault
 
 log = logging.getLogger("jinx")
 

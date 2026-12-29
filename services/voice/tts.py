@@ -6,7 +6,7 @@ fall back to loudness when they do not. The model files are fetched once by fetc
 """
 import os
 
-from common.errors import Fault
+from jinx_runtime.errors import Fault
 
 from voice import espeak_nocopy
 from voice.lip import shapes_from_loudness, shapes_from_timings

@@ -1,5 +1,5 @@
 from agent.api import create_app
-from common.service import run
+from jinx_runtime.app import run
 
 
 if __name__ == "__main__":

@@ -6,7 +6,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT), str(ROOT / "services")]
 
-from common import metrics                                           # noqa: E402
+from jinx_runtime import metrics                                           # noqa: E402
 from conftest import wait_for                                        # noqa: E402
 
 

@@ -7,9 +7,9 @@ import sqlcipher3.dbapi2 as sql
 from cryptography.hazmat.primitives.hashes import SHA256
 from cryptography.hazmat.primitives.kdf.hkdf import HKDF
 
-from common.errors import Fault
-from common.merge import HybridClock
-from common.util import now, uuid7
+from jinx_runtime.errors import Fault
+from sync.merge import HybridClock
+from jinx_runtime.util import now, uuid7
 
 SCHEMA_VERSION = 3
 # Recovery code: 32 key bytes + 3 check bytes in Crockford's alphabet, which has no I, L, O or U to misread.

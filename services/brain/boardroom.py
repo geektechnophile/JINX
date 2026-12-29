@@ -9,8 +9,8 @@ from pathlib import Path
 
 import yaml
 
-from common.contracts import Critique, flat_schema
-from common.errors import Fault
+from jinx_contract import Critique, flat_schema
+from jinx_runtime.errors import Fault
 
 PERSONAS = ("architect", "skeptic", "lateral")
 TEMPERATURE = {"architect": 0.7, "skeptic": 0.7, "lateral": 0.9, "deadpool": 0.9, "jinx": 0.7}  # 0.2 is for critiques

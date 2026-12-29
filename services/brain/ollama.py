@@ -3,7 +3,7 @@ import asyncio, json
 
 import httpx
 
-from common.errors import Fault
+from jinx_runtime.errors import Fault
 
 NO_MEMORY = ("out of memory", "failed to allocate", "cudamalloc failed", "unable to allocate", "requires more system memory")
 

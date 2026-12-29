@@ -7,7 +7,7 @@ from pathlib import Path
 
 import httpx
 
-from common.errors import Fault, fault_from
+from jinx_runtime.errors import Fault, fault_from
 
 HELP = """In a chat:
   /idea <text>         save an idea               /ideas        list your ideas
@@ -164,7 +164,7 @@ def main(args):
             case ["vault", action]:
                 client.vault(action)
             case ["measure", *count]:
-                from common.measure import measure
+                from jinx_cli.measure import measure
                 sys.exit(not measure(client, *map(int, count)))
             case [command, *words]:
                 client.do(command, " ".join(words))

@@ -1,7 +1,7 @@
 """Start-up shared by the five Python services: guard first, then the self-scan, then listen."""
 import contextlib, importlib, logging, sys
 
-from common.netguard import install_network_guard
+from jinx_runtime.netguard import install_network_guard
 
 log = logging.getLogger("jinx")
 
@@ -9,7 +9,7 @@ log = logging.getLogger("jinx")
 def run(target):
     """target is "module:function". Used by every `python -m <service>`."""
     install_network_guard()                       # before any other import, so nothing slips past it
-    from common import modules, secretscan
+    from jinx_runtime import modules, secretscan
     if hits := secretscan.scan(["/app", "/config"]):
         sys.exit("Refusing to start. FOUND: " + ", ".join(hits))
     # The manifests are the shape of the stack: a provider that is missing is a message here,
@@ -30,7 +30,7 @@ def make_app(name, health=dict, lifespan=None):
     from fastapi import FastAPI
     from fastapi.exceptions import RequestValidationError
     from fastapi.responses import JSONResponse
-    from common.errors import Fault
+    from jinx_runtime.errors import Fault
 
     # No /docs page: it loads scripts from a website. No telemetry: FastAPI can send requests and errors to a server.
     app = FastAPI(title=name, docs_url=None, redoc_url=None, openapi_url=None,
@@ -63,7 +63,7 @@ def make_app(name, health=dict, lifespan=None):
 
 def not_built_app(name, sprint):
     """A sealed, healthy container whose features come in a later sprint."""
-    from common.errors import Fault
+    from jinx_runtime.errors import Fault
     app = make_app(name)
 
     @app.api_route("/{path:path}", methods=["GET", "POST", "PUT", "PATCH", "DELETE"])

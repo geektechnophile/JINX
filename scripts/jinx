@@ -16,7 +16,7 @@ case ${1:-} in doctor) exec scripts/doctor.sh ;; esac
 # Works while the stack is down: it only reads the manifests and config/jinx.yaml.
 case ${1:-} in modules)
   shift
-  app --network none -v "$PWD/config:/config:ro" -e JINX_CONFIG=/config/jinx.yaml "$APP" python -m common.modules "$@"
+  app --network none -v "$PWD/config:/config:ro" -e JINX_CONFIG=/config/jinx.yaml "$APP" python -m jinx_runtime.modules "$@"
   exit $?
   ;;
 esac
@@ -32,7 +32,7 @@ client() {
   local options=()
   [ -s "$TOKEN" ] && options+=(-v "$PWD/$TOKEN:/token:ro")
   app --network "container:$gateway" -v "$PWD/config:/config:ro" -e JINX_CONFIG=/config/jinx.yaml \
-    "${options[@]}" ${tty:+-t} "$APP" python -m common.client "$@"
+    "${options[@]}" ${tty:+-t} "$APP" python -m jinx_cli.client "$@"
 }
 
 # Opens the memory with the stored key or the recovery code. "pair" also gets a token for this command line.
