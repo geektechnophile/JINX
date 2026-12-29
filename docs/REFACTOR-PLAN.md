@@ -14,7 +14,7 @@ Status legend: `[x]` done and pushed, `[~]` partly done (the row says what is le
 | A2 | `module.yaml` for every module: provides, requires, data, policy, health | the stack describes itself; docs, health gating and the CLI come from it | S | `[x]` |
 | A3 | Resolver: provider check, policy check, one context size per model; refused at startup | a wrong shape is a message naming the file to edit, not a 500 later | M | `[x]` |
 | A4 | `modules:` binding block in `config/jinx.yaml` + `provider: fake` for every port | provider swap by config; tests and demos need no GPU | M | `[ ]` |
-| A5 | Promote the four existing registries (`TOOLS`, `voices.CATALOG`, router roles, `SHAPE_VISEME`) to Protocols | a new tool or voice engine is a new file, not an edit at every call site | M | `[ ]` |
+| A5 | Promote the four existing registries (`TOOLS`, `voices.CATALOG`, router roles, `SHAPE_VISEME`) to Protocols | a new tool or voice engine is a new file, not an edit at every call site | M | `[~]` the shapes are written down in `jinx_contract/ports.py` (Speaker, Transcriber, Tool, Embedder, VisemeMapper, Choreographer) and a test asserts that today's espeak engine and the agent's tools already satisfy them. Turning each registry into a provider resolution table is A4's job |
 | A6 | Compose profiles (`devices`, `heavy`) | chat-only install: less RAM, fewer containers | S | `[ ]` not as designed: compose profiles cannot subtract from the default set without changing what `docker compose up -d` means for existing installs (sync/gateway would silently disappear). Tracked as a documentation task instead |
 | A7 | pydantic → JSON Schema → generated `protocol.ts` | kills the hand-mirrored enum lists; drift becomes a build error | M | `[ ]` |
 | A8 | Contract test matrix: every provider against every port | replacing Kokoro or the embedder cannot silently break chat | M | `[ ]` |
@@ -31,7 +31,7 @@ Status legend: `[x]` done and pushed, `[~]` partly done (the row says what is le
 | B6 | Structure calls (routing, tools, progress, mood) on `small` | the big model is reserved for prose | S | `[x]` progress notes and the watch re-write run on `structure_role: small`; a role whose weights are missing falls back to day instead of failing the turn |
 | B7 | Streaming voice path: stream from the brain, cut sentences, overlap TTS | first audio roughly 2.4 s → 0.9 s; cancel becomes instant | L | `[ ]` |
 | B8 | Prompt prefix discipline (`num_keep`, identical bytes across boardroom calls) | cached prefill actually hits | S | `[x]` `num_keep` pins the first system block (rules + persona + memory), so ollama reuses the cached prefill |
-| B9 | Greeting and filler wavs cached at boot | instant presence, zero model cost | S | `[ ]` |
+| B9 | Greeting and filler wavs cached at boot | instant presence, zero model cost | S | `[x]` the avatar warms two filler phrases at startup through the B14 cache, so the first “mm-hmm” is not a round trip |
 | B10 | Bounded audio clips, freed on the UI's `playback` command and on expiry | flat RSS instead of growth for the container's whole life | S | `[x]` |
 | B11 | Compiled memory context per session, invalidated by a write version | one fewer round trip per turn, deterministic prompts | M | `[ ]` |
 | B12 | Embedding cache by chunk hash | a re-index stops re-embedding the corpus | S | `[ ]` |

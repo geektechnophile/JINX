@@ -412,3 +412,24 @@ def test_the_speech_cache_is_bounded():
     for i in range(4):
         cache.put(f"k{i}", (b"w", 1.0, []))
     assert len(cache) == 2 and cache.get("k0") is None and cache.get("k3") is not None
+
+
+def test_the_fillers_are_made_once_at_startup():
+    """They are said constantly and are the same words every time: warm the cache, not the user."""
+    async def run():
+        router = ar.Router()
+        http = FakeHttp()
+        router.http = http
+        saved = ar.router
+        ar.router = router
+        try:
+            await ar.warm()
+            assert len(router.speech) == len(ar.FILLERS)
+            before = len(http.calls)
+            await ar.warm()                            # a second warm costs nothing
+            assert len(http.calls) == before
+        finally:
+            ar.router = saved
+        return True
+
+    assert asyncio.run(run())

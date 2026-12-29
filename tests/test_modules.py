@@ -82,3 +82,15 @@ def test_the_table_and_the_exit_code_agree(capsys, monkeypatch):
     assert modules.main() == 0
     printed = capsys.readouterr().out
     assert "memory" in printed and "no contradictions" in printed
+
+
+def test_the_interfaces_are_the_shapes_the_code_already_has():
+    """A port is only useful if today's implementations satisfy it without changing."""
+    from jinx_contract import ports
+    from voice.espeak_tts import EspeakTTS
+    from agent.tools import TOOLS
+
+    assert isinstance(EspeakTTS("en", "m1", 100, 170), ports.Speaker)
+    assert all(isinstance(tool, ports.Tool) for tool in TOOLS.values())
+    assert ports.Embedder.__name__ == "Embedder"          # a Protocol, not a base class
+    assert not isinstance(object(), ports.Speaker)        # and it is checked properly

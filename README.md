@@ -88,6 +88,7 @@ the measured numbers on real hardware are listed as open in the design document 
 | **prove nothing gets out** | `scripts/verify_airgap.sh` (every JINX line `SEALED`) |
 | **run the tests** | `scripts/test.sh` — 160+ tests, offline, no GPU needed |
 | **update to a newer commit** | [runbook §4](docs/RUN-AND-UPDATE.md#4-update-to-a-newer-commit): fetch → merge → `./scripts/setup_idempotent.sh` → `up -d` |
+| **know the memory is intact** | `scripts/jinx verify` — database integrity, record counts, and whether the search index still agrees with them |
 | **back up or restore** | `scripts/jinx backup` · `scripts/restore.sh` · `scripts/restore.sh --replace <file>` |
 | **change a model, voice, threshold** | `config/jinx.yaml` — models, prompts, search, agent budgets, dream window, nudge caps, energy, voice timings, sync, retention |
 | **choose her voice** | pick from the catalog in `services/voice/voices.py` (or the UI's settings dialog); ids are shared with `clients/desktop-ui/src/core/protocol.ts` |

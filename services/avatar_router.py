@@ -18,6 +18,7 @@ Run: python services/avatar_router.py           (or in the JINX compose stack)
 """
 import asyncio
 import base64
+import contextlib
 import hashlib
 from collections import OrderedDict
 import json
@@ -415,6 +416,25 @@ class Router:
 
 router = Router()
 
+# Said often and never worth waiting for: made once at startup, then instant (SpeechCache).
+FILLERS = ("Mm-hmm.", "One moment.")
+
+
+async def warm():
+    """Synthesize the fillers while nobody is waiting, so the first "mm-hmm" is not a round trip."""
+    for line in FILLERS:
+        try:
+            await router.speak(line, base="")
+        except Exception:                             # noqa: BLE001 - the voice service may still be starting
+            return
+
+
+@contextlib.asynccontextmanager
+async def lifespan(_app):
+    task = asyncio.create_task(warm())                # after the socket is listening, not before
+    yield
+    task.cancel()
+
 
 async def avatar_ws(ws: WebSocket):
     await ws.accept()
@@ -505,7 +525,7 @@ async def healthz(_: Request):
     return JSONResponse({"ok": True, "sessions": len(router.sessions), "clips": len(router.audio)})
 
 
-app = Starlette(routes=[
+app = Starlette(lifespan=lifespan, routes=[
     WebSocketRoute("/avatar", avatar_ws),
     Route("/internal/v1/avatar/event", post_event, methods=["POST"]),
     Route("/internal/v1/avatar/state", get_state, methods=["GET"]),
