@@ -1,5 +1,5 @@
 {
-  "name": "jarvis-android",
+  "name": "jinx-android",
   "private": true,
   "type": "module",
   "workspaces": ["shared", "phone", "watch"],

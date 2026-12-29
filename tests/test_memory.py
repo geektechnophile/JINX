@@ -1,7 +1,6 @@
 """The memory API, the Qdrant index and hybrid search, against a fake Qdrant and fake embeddings."""
-import time
 
-import httpx, pytest
+import httpx
 
 from conftest import wait_for
 from memory.search import content_words
@@ -62,7 +61,7 @@ def test_turn_returns_what_the_prompt_needs_and_saves_the_message_first(stack):
     assert body["memory"] and body["memory"][0]["text"].startswith("The invoice app")
     assert body["message_id"] and body["session_id"] and body["complete"]
     reply = stack.http.post(f"{stack.memory.url}/internal/v1/messages",
-                            json={"session_id": body["session_id"], "text": "SQLite.", "persona": "jarvis"})
+                            json={"session_id": body["session_id"], "text": "SQLite.", "persona": "jinx"})
     assert reply.json()["id"]
     turn2 = stack.http.post(f"{stack.memory.url}/internal/v1/turn",
                             json={"token": token, "text": "Which database for the invoice app?", "device": "laptop",
@@ -148,3 +147,130 @@ def test_an_idea_touched_on_three_days_is_marked_circular(stack):
                                  "text": "What about the marketplace for the invoice app?", "device": "laptop",
                                  "budget": {"principles": 200, "memory": 850, "recent": 750}}).json()
     assert turn["circular"] == [idea]
+
+
+def test_verify_says_the_database_is_intact_and_the_index_is_the_one_it_expects(stack):
+    """scripts/jinx verify asks this: integrity first, then whether Qdrant still matches the records."""
+    stack.mem("POST", "ideas", {"text": "Build the invoice app with SQLite", "domain": "professional"})
+    stack.settle()
+    report = stack.http.post(f"{stack.memory.url}/internal/v1/verify",
+                             json={"token": stack.http.headers["Authorization"].removeprefix("Bearer ")}).json()
+    assert report["ok"] is True and report["problems"] == []
+    assert report["rows"]["thought_seeds"] == 1
+    assert report["index"]["model"] == "bge-small-en-v1.5"
+    assert report["index"]["points"].get("ideas") == report["index"]["expected"].get("ideas")
+    assert "sessions" in report["index"]["points"]
+
+
+def test_the_same_text_is_never_embedded_twice():
+    """A rebuild must cost the CPU what is new, not what the memory already holds."""
+    from memory.index import CachedEmbedder
+
+    calls = []
+
+    def inner(texts):
+        calls.append(list(texts))
+        return [[float(len(t))] * 4 for t in texts]
+
+    cache = CachedEmbedder(inner, limit=3)
+    assert cache(["alpha", "beta", "alpha"]) == [[5.0] * 4, [4.0] * 4, [5.0] * 4]
+    assert calls == [["alpha", "beta"]]                       # the repeat cost nothing
+    cache(["gamma", "delta", "alpha"])
+    assert calls[1] == ["gamma", "delta"]                     # alpha again from the cache
+    assert len(cache) <= 3                                    # and the cache itself is bounded
+
+
+def test_the_similar_check_falls_to_words_when_the_index_is_dead(stack):
+    """C1: the contradiction detector still gets an answer, and the headers admit it is a weaker one."""
+    stack.mem("POST", "ideas", {"text": "The invoice app must stay offline and store SQLite copies"})
+    stack.settle()
+    stack.qdrant.down = True
+    url = f"{stack.memory.url}/internal/v1/similar"
+    r = stack.http.post(url, json={"text": "offline invoice app", "entities": ["thought_seeds"]})
+    assert r.status_code == 200 and r.headers["x-ladder"] == "words"
+    assert r.headers["x-degraded"] == "meaning" and r.json()[0]["text"].startswith("The invoice app")
+    stack.qdrant.down = False
+    stack.memory_app.state.index.down_until = 0.0     # the 15 s cooldown after a dead server has passed
+    r = stack.http.post(url, json={"text": "offline invoice app", "entities": ["thought_seeds"]})
+    assert r.headers["x-ladder"] == "meaning" and "x-degraded" not in r.headers
+
+
+def test_the_search_route_says_which_rung_answered(stack):
+    stack.mem("POST", "ideas", {"text": "The invoice app runs on SQLite"})
+    stack.settle()
+    url = f"{stack.memory.url}/internal/v1/search"
+    r = stack.http.post(url, json={"text": "invoice app"})
+    assert r.headers["x-ladder"] == "meaning" and "x-degraded" not in r.headers and r.json()
+    stack.qdrant.down = True
+    r = stack.http.post(url, json={"text": "invoice app"})
+    assert r.headers["x-ladder"] == "words" and r.headers["x-degraded"] == "meaning" and r.json()
+
+
+def test_the_memory_runs_on_the_fake_embedder(tmp_path, qdrant, monkeypatch):
+    """A4: `modules.embedder: fake` gives real search with no model file — the demo path."""
+    from memory.api import create_app
+    from jinx_runtime.config import config
+    cfg = dict(config())
+    cfg["modules"] = {**cfg.get("modules", {}), "embedder": "fake"}
+    monkeypatch.setattr("memory.api.config", lambda: cfg)
+    (tmp_path / "fake-sum").mkdir()
+    app = create_app(data=str(tmp_path / "fake-sum"), qdrant_url=qdrant.url)     # no embed= passed
+    from fakes import Server
+    server = Server(app)
+    try:
+        http = httpx.Client(timeout=20, trust_env=False)
+        first = http.post(f"{server.url}/v1/memory/vault/unlock", json={"create": True}).json()
+        http.headers["Authorization"] = f"Bearer {first['token']}"
+        http.post(f"{server.url}/v1/memory/ideas", json={"text": "The invoice app runs on SQLite"})
+        http.post(f"{server.url}/v1/memory/ideas", json={"text": "A bakery needs morning light"})
+        wait_for(lambda: app.state.index.checked_at and not app.state.index.dirty)
+        found = http.get(f"{server.url}/v1/memory/search?q=invoice sqlite").json()
+        assert found["items"] and found["items"][0]["text"].startswith("The invoice app")
+        assert app.state.index.embed.model_name == "fake-embedder"
+    finally:
+        server.stop()
+
+
+def test_the_vectors_are_quantized_and_the_scalars_stay_in_ram(stack):
+    """B13: 4x less vector memory. The collection says so, and an older one is upgraded in place."""
+    for name in ("ideas", "principles", "sessions"):
+        config = stack.qdrant.data[name]["quantization_config"]
+        assert config and config["scalar"]["type"] == "int8" and config["scalar"]["always_ram"] is True
+    assert stack.qdrant.data["ideas"]["vectors"]["distance"] == "Cosine"
+
+    stack.qdrant.data["ideas"]["quantization_config"] = None        # as if it were created before
+    stack.memory_app.state.index._quantize("ideas")
+    assert stack.qdrant.data["ideas"]["quantization_config"]["scalar"]["always_ram"] is True
+
+
+def test_the_quantization_knob_is_in_the_config_and_can_be_turned_off(stack):
+    from jinx_runtime.config import config
+    assert str(config()["search"].get("quantize", "int8")) in ("int8", "off")
+    from fakes import fake_embed
+    from memory.index import Index
+    quiet = Index(stack.memory_app.state.vault, fake_embed, "bge-small-en-v1.5", 384, stack.qdrant.url, "test-key",
+                  quantize=False)
+    assert quiet.quantize is False
+    quiet._quantize("ideas")                       # a no-op, and it does not raise
+
+
+def test_an_unknown_table_is_refused_not_crashed(stack):
+    """`types` comes from the agent, which builds it from a model's answer. A table that does not
+    exist used to be a KeyError and a 500; it is a 422 that names the tables that do."""
+    r = stack.http.post(f"{stack.memory.url}/internal/v1/search", json={"text": "anything", "types": ["passwords"]})
+    assert r.status_code == 422, r.text
+    assert "passwords" in r.json()["error"]["message"]
+    assert "thought_seeds" in r.json()["error"]["message"]
+
+
+def test_the_tables_that_do_exist_are_searchable(stack):
+    for table in ("thought_seeds", "messages", "principles"):
+        r = stack.http.post(f"{stack.memory.url}/internal/v1/search", json={"text": "anything", "types": [table]})
+        assert r.status_code == 200, (table, r.text)
+
+
+def test_a_page_size_is_clamped_and_zero_is_refused(stack):
+    url = f"{stack.memory.url}/internal/v1/search"
+    assert stack.http.post(url, json={"text": "x", "limit": 0}).status_code == 422
+    r = stack.http.post(url, json={"text": "x", "limit": 5000})
+    assert r.status_code == 200 and len(r.json()) <= 50

@@ -17,6 +17,7 @@ from langgraph.checkpoint.sqlite import SqliteSaver
 from langgraph.graph import END, START, StateGraph
 
 from agent.tools import CUT, TOOLS, run_tool
+from datetime import UTC
 
 
 class State(TypedDict, total=False):
@@ -240,5 +241,5 @@ def _quoted_in(lesson, source):
 
 
 def _now_iso(hours=0):
-    from datetime import datetime, timedelta, timezone
-    return (datetime.now(timezone.utc) + timedelta(hours=hours)).strftime("%Y-%m-%dT%H:%M:%S.000Z")
+    from datetime import datetime, timedelta
+    return (datetime.now(UTC) + timedelta(hours=hours)).strftime("%Y-%m-%dT%H:%M:%S.000Z")

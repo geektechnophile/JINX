@@ -7,8 +7,7 @@ zero data loss, the rolling cache and a live turn at home.
 import base64
 import os
 import random
-import time
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timedelta, UTC
 
 import httpx
 import pytest
@@ -55,8 +54,8 @@ def synced(stack, monkeypatch, tmp_path):
     monkeypatch.setattr("sync.api.BRAIN", stack.brain.url)
     monkeypatch.setattr("sync.api.VOICE", vserver.url)
     monkeypatch.setattr("sync.api.AGENT", aserver.url)
-    monkeypatch.setenv("JARVIS_SYNC_DB", str(tmp_path / "sync.db"))
-    monkeypatch.setattr("sync.api.ADDRESS", "jarvis.lan:8444")
+    monkeypatch.setenv("JINX_SYNC_DB", str(tmp_path / "sync.db"))
+    monkeypatch.setattr("sync.api.ADDRESS", "jinx.lan:8444")
     app = sync_app()
     server = Server(app)
     phone = httpx.Client(timeout=20, trust_env=False)
@@ -78,7 +77,7 @@ def pair(synced, kind="phone", name="phone"):
 
 
 def stamp(counter, minutes=0, device="phone-1"):
-    t = datetime.now(timezone.utc) + timedelta(minutes=minutes)
+    t = datetime.now(UTC) + timedelta(minutes=minutes)
     return {"time": t.strftime("%Y-%m-%dT%H:%M:%S.%f")[:-3] + "Z", "counter": counter, "device": device}
 
 
@@ -86,7 +85,7 @@ def stamp(counter, minutes=0, device="phone-1"):
 
 def test_pairing_lifecycle(synced):
     p, r = pair(synced)
-    assert p["address"] == "jarvis.lan:8444" and p["fingerprint"].startswith("sha256:")
+    assert p["address"] == "jinx.lan:8444" and p["fingerprint"].startswith("sha256:")
     assert r.status_code == 200 and r.json()["token"]
     token = r.json()["token"]
 
@@ -96,8 +95,8 @@ def test_pairing_lifecycle(synced):
     bad = synced["phone"].post(f"{synced['url']}/sync/v1/pair", json={"code": "000000"})
     assert bad.json()["error"]["code"] == "E_PAIR"
 
-    # a code that has gone stale
-    stale = owner(synced, "POST", "pairing", {"kind": "phone"}).json()
+    # a fresh pairing for the phone: the first one was used up
+    owner(synced, "POST", "pairing", {"kind": "phone"})
     store = synced["phone"].get(f"{synced['url']}/sync/v1/pull", headers={"Authorization": f"Bearer {token}"})
     assert store.status_code == 200                            # the token works
 
@@ -158,7 +157,7 @@ def test_merge_is_order_independent(synced):
     idea = synced["stack"].mem("POST", "ideas", {"text": "base"}).json()["id"]
     edits = [{"id": f"e{i}", "ref": {"type": "idea", "id": idea}, "field": "text", "value": f"v{i}",
               "stamp": stamp(i, minutes=-30 + i)} for i in range(20)]
-    for trial in range(2):                       # the same edits, shuffled twice
+    for _trial in range(2):                       # the same edits, shuffled twice
         random.shuffle(edits)
         synced["phone"].post(f"{synced['url']}/sync/v1/push", json={"edits": edits}, headers=headers)
     assert synced["stack"].mem("GET", "ideas").json()[0]["transcript"] == "v19"   # the newest stamp won
@@ -225,7 +224,7 @@ def test_rolling_cache_is_a_slice(synced):
     stack.mem("POST", "goals", {"title": "keep this goal", "domain": "professional", "cadence_days": 7})
     stack.mem("POST", "goals", {"title": "dropped goal", "domain": "professional", "cadence_days": 7})
     goals = stack.mem("GET", "goals").json()
-    dropped = [g for g in goals if g["title"] == "dropped goal"][0]
+    dropped = next(g for g in goals if g["title"] == "dropped goal")
     stack.mem("PATCH", f"goals/{dropped['id']}", {"status": "dropped"})
     stack.mem("POST", "principles", {"statement": "a principle that must never reach the phone cache",
                                      "kind": "principle", "domain": "professional"})
@@ -278,6 +277,25 @@ def test_pull_converges_devices(synced):
     synced["phone"].post(f"{synced['url']}/sync/v1/push", json={"edits": [edit]}, headers=hb)
     pulled = synced["phone"].get(f"{synced['url']}/sync/v1/pull?since=0", headers=ha).json()
     assert [e["value"] for e in pulled["edits"]] == ["from the watch"]   # the phone converges
+
+
+# ---- the folder the database lives in ----
+
+def test_a_folder_this_user_cannot_write_says_how_to_fix_it(tmp_path):
+    """Docker once made data/sync itself, as root, and the service crash-looped with sqlite's
+    bare "unable to open database file". The message must name the folder and the fix."""
+    if os.geteuid() == 0:
+        pytest.skip("root can write anywhere, so the folder cannot be made unwritable")
+    folder = tmp_path / "sync"
+    folder.mkdir(mode=0o500)
+    with pytest.raises(RuntimeError, match=r"data/sync.*chown|chown.*data/sync"):
+        store_mod.Store(str(folder / "sync.db"))
+    folder.chmod(0o700)
+
+
+def test_the_store_makes_its_folder_when_it_is_missing(tmp_path):
+    store = store_mod.Store(str(tmp_path / "made" / "on" / "the" / "way" / "sync.db"))
+    assert store.db.execute("SELECT COUNT(*) AS n FROM devices").fetchone()["n"] == 0
 
 
 # ---- the exit gate of Sprint 5: three devices offline, zero loss ----

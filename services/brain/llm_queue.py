@@ -2,21 +2,21 @@
 
 Priority 0 = you are waiting, 1 = a new idea needs its card, 2 = small background jobs, 3 = Dream Cycle.
 """
-import asyncio, heapq, itertools, logging, time
-from collections import deque
+import asyncio, heapq, itertools, logging
 from dataclasses import dataclass, field
 
 from brain.ollama import ModelFault
-from common.errors import Fault
+from jinx_runtime.breaker import Breaker
+from jinx_runtime.errors import Fault
 
-log = logging.getLogger("jarvis")
+log = logging.getLogger("jinx")
 
 
 @dataclass
 class Call:
     messages: list                        # an empty list only loads the model
     priority: int = 0
-    role: str = "day"                     # an entry of "models" in jarvis.yaml: day, night or small
+    role: str = "day"                     # an entry of "models" in jinx.yaml: day, night or small
     temperature: float = 0.7
     max_tokens: int = 700                 # generated tokens, thinking included
     seconds: float = 120                  # time limit once it runs; waiting in the queue does not count
@@ -44,10 +44,14 @@ class _Ticket:
 
 
 class LLMQueue:
-    def __init__(self, ollama, models, breaker):
-        self.ollama, self.models, self.breaker = ollama, models, breaker
+    def __init__(self, ollama, models, breaker, broker=None):
+        self.ollama, self.models = ollama, models
+        # The residency broker (jinx_vram) decides which weights answer when the card is tight. Without
+        # one the queue keeps its own simpler rule below, which is what every test here exercises.
+        self.broker, self.last_used, self.running_model = broker, {}, ""
         self.waiting, self.count, self.running = [], itertools.count(), None
-        self.failures, self.open_until = deque(), 0
+        self.breaker = Breaker(breaker["failures"], breaker["window_seconds"], breaker["open_seconds"],
+                               what="the language model")
 
     async def run(self, call, on_text=None):
         """Waits its turn, then returns the Answer. on_text gets each piece as it arrives."""
@@ -108,17 +112,52 @@ class LLMQueue:
             raise
 
     async def _ready(self, role):
+        """The model for this call, loaded. A role whose weights are missing falls back to day."""
+        if self.broker is not None:
+            return await self._ready_with_broker(role)
         """Returns the model for this call, loaded. If the day model is not fully on the GPU, the small one is faster."""
         loaded = {m["name"] for m in await self.ollama.loaded()}
         model, small = self.models[role], self.models["small"]
         if role == "day" and small["name"] in loaded:
             return small                            # stays until Ollama unloads it, then the day model gets a new try
         if loaded != {model["name"]}:
-            await self._switch_to(model)
+            try:
+                await self._switch_to(model)
+            except ModelFault:
+                if role == "day":
+                    raise
+                log.warning("model: %s is not installed, answering as day", model["name"])
+                return await self._switch_to(self.models["day"])
             if role == "day" and any(m["size_vram"] < m["size"] for m in await self.ollama.loaded()):
                 log.warning("model: %s is not fully on the GPU, using %s", model["name"], small["name"])
                 return await self._switch_to(small)
         return model
+
+    async def _ready_with_broker(self, role):
+        """Ask the broker which weights fit, unload what it says to, and load them."""
+        import time
+        running = {self.running_model} if getattr(self, "running_model", "") else set()
+        choice = await self.broker.plan(role, running=running)
+        if choice.evict:
+            for name in choice.evict:
+                log.warning("residency: unloading %s to make room for %s", name, choice.model)
+                await self.ollama.chat({"model": name, "messages": [], "keep_alive": 0})
+        if choice.degraded:
+            log.warning("residency: %s", choice.describe())
+        spec = next((m for m in self.models.values() if m["name"] == choice.model),
+                    {**self.models[role], "name": choice.model})
+        loaded = {m["name"] for m in await self.ollama.loaded()}
+        if loaded != {spec["name"]}:
+            try:
+                await self._switch_to(spec)
+            except ModelFault:
+                if role == "day" and spec["name"] == self.models["day"]["name"]:
+                    raise
+                log.warning("model: %s is not installed, answering as day", spec["name"])
+                spec = await self._switch_to(self.models["day"])
+        self.last_used[spec["name"]] = time.time()
+        self.running_model = spec["name"]
+        return spec
 
     async def _switch_to(self, model):
         await self.ollama.unload_all()              # never two models on 8 GB
@@ -127,6 +166,10 @@ class LLMQueue:
 
     async def _ask(self, call, model, on_text):
         options = {"num_ctx": model["num_ctx"], "temperature": call.temperature, "num_predict": call.max_tokens}
+        # The first system block is the same bytes on every call: pinning it with num_keep lets ollama
+        # reuse the cached prefill instead of re-reading the rules, the persona and the memory.
+        if call.messages and call.messages[0].get("role") == "system":
+            options["num_keep"] = min(1024, max(32, len(call.messages[0].get("content", "")) // 4))
         if call.format:
             options["presence_penalty"] = 0         # structured replies quote the user, and must be free to repeat words
         text, end = await self.ollama.chat({
@@ -139,18 +182,13 @@ class LLMQueue:
 
     # ----- if Ollama keeps failing, leave it alone for a while -----
     def _check_breaker(self):
-        if (wait := self.open_until - time.monotonic()) > 0:
-            raise Fault("E_MODEL", f"The language model keeps failing. Next try in {max(1, round(wait / 60))} min.")
+        try:
+            self.breaker.check()
+        except Fault as e:
+            raise ModelFault(e.message) from None
 
     def _count_failure(self):
-        at = time.monotonic()
-        self.failures.append(at)
-        while self.failures[0] < at - self.breaker["window_seconds"]:
-            self.failures.popleft()
-        if len(self.failures) >= self.breaker["failures"]:
-            self.failures.clear()
-            self.open_until = at + self.breaker["open_seconds"]
-            log.error("model: %d failures, pausing for %d s", self.breaker["failures"], self.breaker["open_seconds"])
+        self.breaker.record_failure()
 
 
 def _speed(count, nanoseconds):

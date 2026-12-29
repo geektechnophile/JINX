@@ -1,7 +1,7 @@
 /**
  * WatchMicroView.tsx — the wrist micro-card (AVT-203).
  * A circular OLED face: the expression badge in the middle, the one-sentence
- * watch summary under it, and a pulse ring while JARVIS speaks. No lists, ever.
+ * watch summary under it, and a pulse ring while JINX speaks. No lists, ever.
  */
 import React from 'react';
 import { View, Text, Image, StyleSheet } from 'react-native';

@@ -9,7 +9,7 @@ import httpx, numpy as np
 
 from memory.store import LIVE_TEXT, live_text
 
-log = logging.getLogger("jarvis")
+log = logging.getLogger("jinx")
 COLLECTION = {"thought_seeds": "ideas", "principles": "principles", "messages": "sessions"}
 QUERY_PREFIX = "Represent this sentence for searching relevant passages: "      # what this model was trained with
 CHECK_EVERY = 24 * 3600
@@ -52,10 +52,48 @@ class Embedder:
         return (out / np.linalg.norm(out, axis=1, keepdims=True)).tolist()
 
 
+class CachedEmbedder:
+    """Vectors for text already seen, keyed by the text itself.
+
+    A rebuild re-embeds everything, and the same sentence appears in several records (an idea
+    quoted in a message, a principle repeated in a note). This keeps the CPU work proportional
+    to new text, and the boundary is small enough to keep the cache in memory.
+    """
+
+    def __init__(self, inner, limit=8192):
+        self.inner, self.limit = inner, limit
+        self.model_name = getattr(inner, "model_name", None)   # what wrote the vectors, for verify
+        self._items: dict = {}                      # sha256(text) -> vector, insertion ordered
+
+    def __len__(self) -> int:
+        return len(self._items)
+
+    def __call__(self, texts):
+        keys = [hashlib.sha256(t.encode()).hexdigest() for t in texts]
+        held = {key: self._items[key] for key in keys if key in self._items}   # before any trimming
+        # Once per new text, even if the same sentence was asked for twice in this one batch.
+        missing = list(dict.fromkeys(key for key in keys if key not in self._items))
+        fresh = {}
+        if missing:
+            by_key = dict(zip(keys, texts, strict=False))
+            fresh = dict(zip(missing, self.inner([by_key[key] for key in missing]), strict=False))
+            self._items.update(fresh)
+            while len(self._items) > self.limit:
+                self._items.pop(next(iter(self._items)))
+        return [fresh[key] if key in fresh else held[key] for key in keys]
+
+
+QUANTIZATION = {"scalar": {"type": "int8", "quantile": 0.99, "always_ram": True}}
+
+
 class Index:
-    def __init__(self, vault, embed, model_name, dim, url, api_key):
+    def __init__(self, vault, embed, model_name, dim, url, api_key, quantize=True):
         self.vault, self.embed, self.model_name, self.dim = vault, embed, model_name, dim
-        self.http = httpx.Client(base_url=url, headers={"api-key": api_key}, timeout=10, trust_env=False)
+        # int8 scalars, kept in RAM: 4x less vector memory for a fraction of a per-cent of recall, and
+        # the full vectors stay on disk, so a re-rank is still possible (B13).
+        self.quantize = quantize
+        from jinx_runtime import http as c_http
+        self.http = c_http.client(url, "normal", headers={"api-key": api_key})
         self.dirty, self.ready, self.checked_at, self.down_until = set(), False, None, 0
         self.lock, self.wake, self.stopping = threading.Lock(), threading.Event(), False
 
@@ -69,13 +107,26 @@ class Index:
         for name in COLLECTION.values():
             r = self.http.get(f"/collections/{name}")
             if r.status_code == 200 and r.json()["result"]["config"]["params"]["vectors"]["size"] == self.dim:
+                self._quantize(name)                                    # an older collection gets it too
                 continue
             if r.status_code == 200:
                 self._call("DELETE", f"/collections/{name}")            # another embedding model: start again
             elif r.status_code != 404:
                 r.raise_for_status()
-            self._call("PUT", f"/collections/{name}", vectors={"size": self.dim, "distance": "Cosine"})
+            body = {"vectors": {"size": self.dim, "distance": "Cosine"}}
+            if self.quantize:
+                body["quantization_config"] = QUANTIZATION
+            self._call("PUT", f"/collections/{name}", **body)
         self.ready = True
+
+    def _quantize(self, name):
+        """Turns quantization on for a collection that predates it. Idempotent, and never fatal."""
+        if not self.quantize:
+            return
+        try:
+            self._call("PATCH", f"/collections/{name}", quantization_config=QUANTIZATION)
+        except (httpx.HTTPError, KeyError) as e:      # an old Qdrant, or a fake: the index still works
+            log.warning("index: %s keeps its float vectors (%s)", name, type(e).__name__)
 
     def _stored_ids(self, name):
         found, offset = set(), None
@@ -125,7 +176,7 @@ class Index:
                 vectors = self.embed([w[1] for w in new.values()])
                 self._call("PUT", f"/collections/{name}/points?wait=true", points=[
                     {"id": p, "vector": v, "payload": {"id": record_id, "chunk": w[0]}}
-                    for (p, w), v in zip(new.items(), vectors)])
+                    for (p, w), v in zip(new.items(), vectors, strict=False)])
             with self.vault.tx() as db:
                 db.execute("DELETE FROM vector_points WHERE entity = ? AND entity_id = ?", (entity, record_id))
                 db.executemany("INSERT INTO vector_points VALUES (?,?,?,?,?,?,?)", [
@@ -166,9 +217,9 @@ class Index:
         if not self.vault.unlocked:
             self.checked_at = None
             return
-        if self.checked_at is None or time.monotonic() - self.checked_at > CHECK_EVERY:
-            if found := self.check_all():
-                log.info("index: %d records need new vectors", found)
+        stale = self.checked_at is None or time.monotonic() - self.checked_at > CHECK_EVERY
+        if stale and (found := self.check_all()):
+            log.info("index: %d records need new vectors", found)
         while self.dirty and not self.stopping:
             item = self.dirty.pop()
             try:
@@ -188,3 +239,18 @@ class Index:
                 log.warning("index: waiting, %s", type(e).__name__)
                 self.wake.clear()
                 self.wake.wait(5)
+
+
+def point_counts(index):
+    """{collection: points in Qdrant}. Used by scripts/jinx verify to compare with the database."""
+    counts = {}
+    for name in COLLECTION.values():
+        try:
+            counts[name] = index._call("POST", f"/collections/{name}/points/scroll",
+                                       limit=1, with_payload=False, with_vector=False).get("count")
+            if counts[name] is None:                      # some versions answer only the page
+                counts[name] = len(index._call("POST", f"/collections/{name}/points/scroll",
+                                               limit=10_000, with_payload=False, with_vector=False)["points"])
+        except Exception:
+            counts[name] = None
+    return counts

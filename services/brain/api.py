@@ -12,33 +12,46 @@ from brain import boardroom
 from brain.expressions import MoodStripper, face
 
 
-def _avatar_push(persona, mood, state_name):
-    """Tell the avatar router what the face just did (fire and forget, section 12b)."""
-    import threading
-
-    def go():
-        try:
-            import httpx
-            httpx.post(os.environ.get("AVATAR_EVENT_URL", "http://avatar:8765/internal/v1/avatar/event"),
-                       json={"mood": state_name, "persona": persona, "intensity": 0.6},
-                       timeout=0.8)
-        except Exception:
-            pass                                    # the avatar resting is never worth a chat error
-
-    threading.Thread(target=go, daemon=True).start()
 from brain.llm_queue import Call, LLMQueue
 from brain.ollama import Ollama
 from brain.router import build_prompt, budgets, cut, first_sentence, route, tool_format
-from common import contracts as c
-from common.config import config
-from common.errors import Fault, fault_from
-from common.service import make_app
-from common.util import now, tokens
+import jinx_contract as c
+from jinx_runtime.config import config
+from jinx_runtime.breaker import Breaker
+import jinx_runtime.modules as c_modules
+import jinx_vram as c_vram
+from jinx_runtime.errors import Fault, fault_from
+from jinx_runtime.app import make_app
+from jinx_runtime.util import now, tokens
 
-log = logging.getLogger("jarvis")
+log = logging.getLogger("jinx")
+
+
+def _avatar_push(persona, mood, state_name):
+    """Tell the avatar router what the face just did (fire and forget, section 12b).
+
+    It runs in a thread of its own with the "probe" timeout: the face resting is never worth a
+    second of the user's answer, and a router that is not up is not an error worth a log line.
+    """
+    import threading
+
+    from jinx_runtime import http as c_http
+
+    def go():
+        try:
+            with c_http.client("", "probe") as client:
+                client.post(os.environ.get("AVATAR_EVENT_URL", "http://avatar:8765/internal/v1/avatar/event"),
+                            json={"mood": state_name, "persona": persona, "intensity": 0.6})
+        except Exception:
+            log.debug("avatar resting: no emotion pushed")
+
+    threading.Thread(target=go, daemon=True).start()
+
+
+
 REPLIES = {r.__name__: r for r in (c.Critique, c.ToolChoice, c.Reflection, c.ProgressItems, c.SeedCard, c.LinkVerdict,
                                    c.QuestionPack, c.ContradictionVerdict)}
-Personas = Literal["jarvis", "architect", "skeptic", "lateral", "deadpool", "boardroom"]
+Personas = Literal["jinx", "architect", "skeptic", "lateral", "deadpool", "boardroom"]
 # Only a message that sounds like progress is worth one extra model call (section 10.4).
 DECIDE_WORDS = re.compile(
     r"\b(decid|principle|always|never|should|believe|promise|commit|choose|choice|rule|"
@@ -79,6 +92,16 @@ class LLMIn(c.M):
     seconds: Annotated[float, Field(gt=0, le=900)] = 120
 
 
+class LLMStreamIn(c.M):
+    """The same call as LLMIn, for a caller that wants the words as they are written."""
+
+    messages: Annotated[list[Message], Field(min_length=1)]
+    priority: Literal[1, 2, 3] = 2
+    role: Literal["day", "night"] = "day"
+    max_tokens: Annotated[int, Field(ge=1, le=8000)] = 220
+    seconds: Annotated[float, Field(gt=0, le=900)] = 120
+
+
 class Broker:
     """One WebSocket channel to every open desktop app (section 15)."""
     def __init__(self):
@@ -98,15 +121,24 @@ class Broker:
                 queue.put_nowait(event)
 
 
+def _fake_llm():
+    """`modules.llm: fake` — the same brain with canned words, for a demo or a test."""
+    from jinx_testkit.providers import FakeLLM
+    return FakeLLM()
+
+
 def create_app(ollama_url=None, memory_url=None):
     cfg = config()
-    ollama = Ollama(ollama_url or os.environ.get("OLLAMA_URL", "http://ollama:11434"))
-    memory = httpx.AsyncClient(base_url=memory_url or os.environ.get("MEMORY_URL", "http://memory:8000"), timeout=30,
-                               trust_env=False)
-    queue = LLMQueue(ollama, cfg["models"], cfg["agent"]["breaker"])
+    url = ollama_url or os.environ.get("OLLAMA_URL", "http://ollama:11434")
+    provider = c_modules.binding(cfg, "llm")             # ollama, or fake: no weights, same brain
+    ollama = Ollama(url) if provider == "ollama" else _fake_llm()
+    from jinx_runtime import http as c_http
+    memory = c_http.async_client(memory_url or os.environ.get("MEMORY_URL", "http://memory:8000"), "normal")
+    broker = c_vram.Broker(cfg["models"], cfg.get("residency"), loaded=ollama.loaded)
+    queue = LLMQueue(ollama, cfg["models"], cfg["agent"]["breaker"], broker=broker)
     running, broker, energy_hold = set(), Broker(), {}
     host_report = {"last": None, "last_message_at": None}
-    agent = httpx.AsyncClient(base_url=os.environ.get("AGENT_URL", "http://agent:8000"), timeout=3)
+    agent = c_http.async_client(os.environ.get("AGENT_URL", "http://agent:8000"), "fast")
 
     async def ask_agent(path, body):
         """The agent answers or nothing happens; it is never in the way of an answer."""
@@ -116,14 +148,29 @@ def create_app(ollama_url=None, memory_url=None):
         except httpx.HTTPError:
             return {}
 
+    memory_breaker = Breaker(5, 60, 30, what="the memory service")
+
     async def ask_memory(path, body):
+        memory_breaker.check()                    # open = answer at once, do not wait for a timeout
         try:
             r = await memory.post(f"/internal/v1/{path}", json=body)
         except httpx.HTTPError as e:
+            memory_breaker.record_failure()
             raise Fault("E_BUSY", "The memory service is not answering. Try again in a moment.") from e
+        if r.status_code >= 500:                  # its fault, not the user's: count it
+            memory_breaker.record_failure()
+        else:
+            memory_breaker.record_success()       # a validation error still means it is alive
         if r.is_error:
             raise fault_from(r)
         return r.json()
+
+    async def report(fields):
+        """Best effort, numbers only: telemetry must never slow down or fail an answer."""
+        try:
+            await memory.post("/internal/v1/metrics", json={"kind": "turn", **fields}, timeout=2)
+        except Exception:
+            pass
 
     async def checked(call, model, who, spent=None):
         """One structured reply, checked against its class, with one retry that carries the problem."""
@@ -158,12 +205,28 @@ def create_app(ollama_url=None, memory_url=None):
                 await queue.run(Call([], seconds=300))
             except Fault as e:
                 log.warning("model: not loaded yet. %s", e.message)
+        async def release_idle():                  # the card goes back after a quiet while
+            minutes = (cfg.get("residency") or {}).get("release_after_idle_minutes")
+            if not minutes:
+                return
+            while True:
+                await asyncio.sleep(max(30.0, float(minutes) * 60 / 4))
+                try:
+                    idle = await broker.release_idle(queue.last_used, running={queue.running_model}
+                                                     if queue.running_model else set())
+                    for name in idle:
+                        await ollama.chat({"model": name, "messages": [], "keep_alive": 0})
+                        log.info("residency: %s was idle, the card is free again", name)
+                except Exception as e:
+                    log.warning("residency: could not release the card (%s)", type(e).__name__)
+
         loading = asyncio.create_task(warm_up())
-        show("locked", "jarvis")
+        relaxing = asyncio.create_task(release_idle())
+        show("locked", "jinx")
         yield
-        for task in (loading, *running):
+        for task in (loading, relaxing, *running):
             task.cancel()
-        await asyncio.gather(loading, *running, return_exceptions=True)
+        await asyncio.gather(loading, relaxing, *running, return_exceptions=True)
         await ollama.http.aclose()
         await memory.aclose()
 
@@ -201,7 +264,8 @@ def create_app(ollama_url=None, memory_url=None):
             """Section 10.4: the LLM proposes, the memory code decides. Never breaks the answer."""
             try:
                 call = Call([{"role": "system", "content": PROGRESS_PROMPT}, {"role": "user", "content": text}],
-                            2, temperature=0.2, max_tokens=200, seconds=60,
+                            2, role=cfg["chat"].get("structure_role", "small"),
+                            temperature=0.2, max_tokens=200, seconds=60,
                             format=c.flat_schema(c.ProgressItems))
                 made = await queue.run(call)
                 items = c.ProgressItems.model_validate_json(made.text).items
@@ -234,7 +298,7 @@ def create_app(ollama_url=None, memory_url=None):
                             temperature=plan.temperature, max_tokens=plan.max_tokens)
                 if pushbacks:
                     call.messages.insert(1, {"role": "system", "content":
-                        "JARVIS already checked this against the owner's own principles. Begin with this "
+                        "JINX already checked this against the owner's own principles. Begin with this "
                         "sentence, exactly as written, then answer: " + " ".join(pushbacks)})
                 stripper = MoodStripper()
 
@@ -274,15 +338,20 @@ def create_app(ollama_url=None, memory_url=None):
                     source_ids=[i["id"] for i in context["principles"] + context["memory"]])
                 stats = asdict(result)
                 del stats["text"]
+                turn = {"prompt_tokens_estimated": sum(tokens(m["content"]) + 5 for m in call.messages),
+                        "search_ms": round((searched - started) * 1000), "first_word_ms": round((first_word[0] - started) * 1000),
+                        "memory_complete": context["complete"], "model": result.model, "lane": plan.lane,
+                        "persona": plan.persona, "device": plan.device, **stats}
+                reported = asyncio.create_task(report(turn))     # kept: an unreferenced task can be cancelled
+                running.add(reported)
+                reported.add_done_callback(running.discard)
                 lines.put_nowait({"type": "end", "response": response.model_dump(), "style": style, "stats": {
-                    **stats, "prompt_tokens_estimated": sum(tokens(m["content"]) + 5 for m in call.messages),
-                    "search_ms": round((searched - started) * 1000), "first_word_ms": round((first_word[0] - started) * 1000),
-                    "memory_complete": context["complete"]}})
+                    **turn}})
             except Fault as e:
-                lines.put_nowait({"type": "error", **e.body()})
-            except Exception as e:
+                lines.put_nowait(e.event())
+            except Exception:
                 log.exception("brain crashed")
-                lines.put_nowait({"type": "error", **Fault("E_INTERNAL", "The brain hit an unexpected error.").body()})
+                lines.put_nowait(Fault("E_INTERNAL", "The brain hit an unexpected error.").event())
             finally:                               # also after a stop: what was already said stays in the conversation
                 with contextlib.suppress(Fault):
                     await save()
@@ -293,7 +362,7 @@ def create_app(ollama_url=None, memory_url=None):
             if len(text) > limit:                  # ask once for a shorter one, then cut
                 again = await queue.run(Call([{"role": "user", "content":
                     f"Say this in one sentence of at most {limit - 20} characters. Reply with only that sentence.\n\n{text}"},
-                    ], max_tokens=60))
+                    ], role=cfg["chat"].get("structure_role", "small"), max_tokens=60))
                 text = cut(first_sentence(again.text) or text, limit)
             return text
 
@@ -323,11 +392,25 @@ def create_app(ollama_url=None, memory_url=None):
         return StreamingResponse(stream(), media_type="application/x-ndjson")
 
     async def _debate(queue, plan, text, context):
-        """Three silent critiques, checked and retried once (sections 9.1 and 9.4)."""
+        """Three silent critiques (sections 9.1 and 9.4), asked for in one call when they can be.
+
+        One call means one prefill of the rules, the persona and the memory instead of three: on an
+        8 GB card that is the difference between a boardroom turn and a coffee break. If the model
+        will not answer in the shape, the old three-call path runs, so the answer cannot get worse.
+        """
         from brain.router import _memory
+        memory_block = _memory(context)
+        try:
+            merged = await queue.run(Call(boardroom.merged_messages(text, memory_block), 0, temperature=0.2,
+                                          max_tokens=560, seconds=60,
+                                          format=boardroom.format_for(c.CritiqueSet)))
+            found = c.CritiqueSet.model_validate_json(merged.text).critiques
+            return [(n.who, {"point": n.point, "why": n.why, "severity": n.severity}) for n in found]
+        except Exception as e:
+            log.warning("boardroom: one call did not work (%s), asking the critics one by one", type(e).__name__)
         done = []
         for name in boardroom.PERSONAS:
-            call = Call(boardroom.critique_messages(name, text, _memory(context)), 0, temperature=0.2, max_tokens=220,
+            call = Call(boardroom.critique_messages(name, text, memory_block), 0, temperature=0.2, max_tokens=220,
                         seconds=40, format=boardroom.format_for(c.Critique))
             done.append((name, await checked(call, c.Critique, name)))
         return done
@@ -401,6 +484,43 @@ def create_app(ollama_url=None, memory_url=None):
         if body.tools and data["tool"] not in body.tools:
             raise Fault("E_MODEL", f"The model chose {data['tool']}, which is not allowed here.")
         return {"data": data, "answer_tokens": sum(spent), "finished": True}
+
+    @app.post("/internal/v1/llm/stream")
+    async def llm_stream(body: LLMStreamIn):
+        """The model as it writes: one JSON line per piece, then the totals, or one error line.
+
+        The avatar speaks the first sentence while the rest is still being generated, which is what
+        turns "wait for the whole answer" into "she starts talking".
+        """
+        call = Call([m.model_dump() for m in body.messages], body.priority, body.role, 0.7,
+                    body.max_tokens, body.seconds)
+        pieces: asyncio.Queue = asyncio.Queue()
+
+        async def work():
+            try:
+                answer = await queue.run(call, lambda piece: pieces.put_nowait({"text": piece}))
+                pieces.put_nowait({"done": True, "model": answer.model,
+                                   "answer_tokens": answer.answer_tokens, "finished": answer.finished})
+            except Fault as e:
+                pieces.put_nowait({"error": e.body()["error"]})
+            except Exception:
+                pieces.put_nowait({"error": {"code": "E_INTERNAL", "message": "The model stopped.",
+                                             "retry": True}})
+
+        task = asyncio.create_task(work())
+
+        async def stream():
+            try:
+                while True:
+                    item = await pieces.get()
+                    yield _line(item)
+                    if "done" in item or "error" in item:
+                        return
+            finally:
+                if not task.done():
+                    task.cancel()               # the caller left: stop generating, free the card
+
+        return StreamingResponse(stream(), media_type="application/x-ndjson")
 
     return app
 

@@ -7,10 +7,10 @@ from cryptography.hazmat.primitives.ciphers import Cipher
 from cryptography.hazmat.primitives.ciphers.algorithms import AES
 from cryptography.hazmat.primitives.ciphers.modes import CBC
 
-from common.errors import Fault
-from common.merge import HybridClock
+from jinx_runtime.errors import Fault
+from sync.merge import HybridClock
 from memory import store
-from memory.vault import (Vault, audit, audit_is_intact, derive, device_for, from_recovery_code, open_db, problems,
+from memory.vault import (audit, audit_is_intact, derive, device_for, from_recovery_code, open_db, problems,
                           to_recovery_code)
 
 
@@ -80,7 +80,7 @@ def test_damaged_database_is_not_opened(vault, damage):
         for n in range(400):
             store.add_idea(db, vault.clock, vault.me, f"Idea number {n} " + "with some words " * 20)
     (vault.folder / "backups").mkdir()
-    (vault.folder / "backups/jarvis-2026-12-20.db").touch()
+    (vault.folder / "backups/jinx-2026-12-20.db").touch()
     vault.close()
     raw = bytearray(vault.path.read_bytes())
     if damage == "cut short":
@@ -89,7 +89,7 @@ def test_damaged_database_is_not_opened(vault, damage):
         size = 4096 if damage == "zeroed page" else 1
         raw[5 * 4096:5 * 4096 + size] = bytes(b ^ 1 if size == 1 else 0 for b in raw[5 * 4096:5 * 4096 + size])
     vault.path.write_bytes(raw)
-    with pytest.raises(Fault, match="damaged.*jarvis-2026-12-20.db"):
+    with pytest.raises(Fault, match="damaged.*jinx-2026-12-20.db"):
         vault.unlock(vault.key)
     db = open_db(vault.path, derive(vault.key, "db"))
     assert problems(db)
@@ -191,7 +191,7 @@ def test_forgotten_words_are_gone_from_the_file_itself(vault):
     vault.flush()
     left = pages(vault.path, derive(vault.key, "db")).lower()
     assert word not in left and b"kilimanjaroquux" in left
-    assert not (wal := vault.path.with_name("jarvis.db-wal")).exists() or wal.stat().st_size == 0
+    assert not (wal := vault.path.with_name("jinx.db-wal")).exists() or wal.stat().st_size == 0
     with vault.tx() as db:                        # and an edit that arrives late does not bring it back
         store.save_edit(db, {"entity": "thought_seeds", "entity_id": idea, "hlc": "9999999999999-0000-phone",
                              "fields": {"transcript": "back again", "deleted_at": None}})

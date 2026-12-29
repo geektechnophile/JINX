@@ -6,9 +6,12 @@ fall back to loudness when they do not. The model files are fetched once by fetc
 """
 import os
 
-from common.errors import Fault
+from jinx_runtime.errors import Fault
 
+from voice import espeak_nocopy
 from voice.lip import shapes_from_loudness, shapes_from_timings
+
+espeak_nocopy.install()   # before the first phonemization: no temp copy of libespeak-ng.so
 
 
 class KokoroTTS:
@@ -41,11 +44,16 @@ class KokoroTTS:
         except Exception:
             return False
 
-    def speak(self, text):
-        """-> (audio as s16le bytes, sample_rate, phoneme timings or None)."""
+    def speak(self, text, voice=None, speed=None, lang="en-us"):
+        """-> (audio as s16le bytes, sample_rate, phoneme timings or None).
+
+        `voice`, `speed` and `lang` override the configured defaults per call — the voice
+        catalog (voice/voices.py) drives them so one loaded model serves every voice.
+        """
         import numpy as np
         kokoro = self._load()
-        made = kokoro.create(text, voice=self.voice, speed=self.speed, lang="en-us")
+        made = kokoro.create(text, voice=voice or self.voice,
+                             speed=self.speed if speed is None else speed, lang=lang)
         if isinstance(made, tuple):
             sound, sample_rate = made[0], int(made[1])
             timings = made[2] if len(made) > 2 and self.has_timings else None

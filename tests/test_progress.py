@@ -1,12 +1,15 @@
 """Sprint 3: the progress engine — quotes, goals, scoreboard, conflicts (section 10.4)."""
 import json
+from datetime import datetime, UTC
+
+import pytest
 
 from fakes import fake_embed
 from memory import progress_engine
 
 
 def cfg():
-    from common.config import config
+    from jinx_runtime.config import config
     return config()
 
 
@@ -14,6 +17,17 @@ def item(**kw):
     return {"kind": "win", "domain": "professional", "text": "Shipped the invoice screen",
             "goal_hint": "invoice app", "quote": "I finished the invoice app screen today",
             "confidence": 0.9, **kw}
+
+
+@pytest.fixture(autouse=True)
+def today(monkeypatch):
+    """The day the rules think it is. The tests insert events in December 2026, so they say so.
+
+    Without this the file passes in the month it was written and fails for everyone afterwards —
+    which is what two of these tests did for a year.
+    """
+    monkeypatch.setattr(progress_engine, "clock", lambda: datetime(2026, 12, 18, 12, 0, tzinfo=UTC))
+    return datetime(2026, 12, 18, tzinfo=UTC)
 
 
 def test_a_quoted_win_is_logged_and_an_unquotable_one_is_dropped(stack):
@@ -60,7 +74,7 @@ def test_ideas_move_from_seed_to_active_to_shipped_and_then_stall(stack):
 def test_the_three_conflict_rules_are_plain_code(stack):
     work = stack.mem("POST", "goals", {"title": "Ship the invoice app", "domain": "professional",
                                        "target_date": "2027-01-04"}).json()["id"]
-    sleep = stack.mem("POST", "goals", {"title": "Sleep better", "domain": "personal"}).json()["id"]
+    stack.mem("POST", "goals", {"title": "Sleep better", "domain": "personal"})
     stack.mem("POST", "goals", {"title": "Family trip", "domain": "personal", "target_date": "2027-01-06"})
     stack.mem("POST", "goals", {"title": "Piano practice", "domain": "personal", "target_date": "2027-01-07"})
     with stack.memory_app.state.vault.tx() as db:
@@ -87,7 +101,7 @@ def test_the_energy_baseline_is_yours_not_an_average_persons(stack):
         base = progress_engine.energy_baseline(db, cfg())
         assert base["wpm"] == 145 and base["from_samples"] == 0     # fixed values first
         for n in range(20):
-            progress_engine.save_sample(db, f"2026-12-{10 + n % 12:02d}T10:00:00.000Z", 120 + n, 0.25, 2.0)
+            progress_engine.save_sample(db, f"2026-12-{8 + n % 10:02d}T{10 + n % 6:02d}:00:00.000Z", 120 + n, 0.25, 2.0)
         base = progress_engine.energy_baseline(db, cfg())
     assert base["from_samples"] == 20 and base["wpm"] != 145
 

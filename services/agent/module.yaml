@@ -1,0 +1,9 @@
+name: agent
+version: "2.0.0"
+provides: [agent]
+requires:
+  modules: [llm, memory]
+  external: []
+data: [data/agent]
+policy: {network: none, publishes: false}
+health: /healthz

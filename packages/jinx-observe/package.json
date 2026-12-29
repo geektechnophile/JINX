@@ -1,0 +1,12 @@
+{
+ "name": "jinx-observe",
+ "module": "jinx_observe",
+ "version": "2.0.0",
+ "description": "One JSON line per event, and the report a person can read: turns, first-word times, model swaps, prompt size.",
+ "imports": [
+  "jinx_runtime"
+ ],
+ "depends": [
+  "jinx-runtime"
+ ]
+}

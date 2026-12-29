@@ -1,5 +1,4 @@
-from common.service import run
-from sync.api import create_app
+from jinx_runtime.app import run
 
 
 if __name__ == "__main__":

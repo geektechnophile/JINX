@@ -1,28 +1,26 @@
 """Decides how a message is answered and builds its prompt. It never calls the LLM itself.
 
 Order (design document, section 9.2): a persona you named, the watch, tired or scattered,
-going in circles -> Deadpool, a decision or design question -> Boardroom, otherwise plain JARVIS.
+going in circles -> Deadpool, a decision or design question -> Boardroom, otherwise plain JINX.
 """
-import functools, re
+import re
 from dataclasses import dataclass
 from datetime import datetime
-from pathlib import Path
 
-import yaml
 
 from brain.boardroom import PERSONAS, TEMPERATURE, prompt as persona_prompt, style_yaml, synthesis_critiques
-from common.contracts import ToolChoice, flat_schema
-from common.errors import Fault
-from common.util import tokens
+from jinx_contract import ToolChoice, flat_schema
+from jinx_runtime.errors import Fault
+from jinx_runtime.util import tokens
 
 PLAIN = "Reply in plain spoken sentences. No headings unless the user asks for a document."
 SHARE = {"principles": 200, "memory": 850, "recent": 750}      # fast lane (section 9.3)
 SHARE_B = {"principles": 500, "memory": 2500, "recent": 2200}  # Boardroom lane, with 500 left for the critiques
-SPEAKER = {"idea": "the user's idea", "you": "the user said", "jarvis": "you answered"}
-NAMES = {p: re.compile(rf"\b(architect|the architect|skeptic|the skeptic|lateral|the lateral thinker|deadpool)\b",
+SPEAKER = {"idea": "the user's idea", "you": "the user said", "jinx": "you answered"}
+NAMES = {p: re.compile(r"\b(architect|the architect|skeptic|the skeptic|lateral|the lateral thinker|deadpool)\b",
                        re.I) for p in PERSONAS + ("deadpool",)}
 
-# Glass-Wall: the only actions a model may ever choose (section 8.5). Each one reads or writes JARVIS's own memory.
+# Glass-Wall: the only actions a model may ever choose (section 8.5). Each one reads or writes JINX's own memory.
 # There is no shell, web, email, file or device tool here, so there is none to misuse. Sprint 4 builds the code behind them.
 TOOLS = frozenset("""
     search_memory get_thread list_goals list_stale_ideas get_principles
@@ -47,17 +45,17 @@ def route(device, mood, cfg, persona=None, text="", circular=False):
     persona = _named(text) or persona                   # 1. you name one
     if persona in ("boardroom",):
         return _boardroom(device, styles, limit)
-    if persona and persona != "jarvis":
+    if persona and persona != "jinx":
         return _persona(persona, device, styles, limit)
     if device == "watch":                               # 2. the watch: one sentence, fast lane
-        return Route("jarvis", "fast", device, f"{PLAIN} {styles['device'][device]}", limit[device])
-    if mood in styles["energy"]:                        # 3. tired or scattered: plain JARVIS, warm and short
-        return Route("jarvis", "fast", device, f"{PLAIN} {styles['energy'][mood]}", min(limit[device], limit["phone"]))
+        return Route("jinx", "fast", device, f"{PLAIN} {styles['device'][device]}", limit[device])
+    if mood in styles["energy"]:                        # 3. tired or scattered: plain JINX, warm and short
+        return Route("jinx", "fast", device, f"{PLAIN} {styles['energy'][mood]}", min(limit[device], limit["phone"]))
     if circular:                                        # 4. going in circles: Deadpool breaks the loop
         return _persona("deadpool", device, styles, limit)
     if _boardroom_cue(text, cfg):                       # 5. a decision or design question
         return _boardroom(device, styles, limit)
-    return Route("jarvis", "fast", device, f"{PLAIN} {styles['device'][device]}", limit[device])
+    return Route("jinx", "fast", device, f"{PLAIN} {styles['device'][device]}", limit[device])
 
 
 def _named(text):
@@ -80,8 +78,8 @@ def _persona(name, device, styles, limit):
 
 
 def _boardroom(device, styles, limit):
-    return Route("jarvis", "boardroom", device,
-                 f"{persona_prompt('jarvis')} {styles['device'][device]}", limit[device], 0.7)
+    return Route("jinx", "boardroom", device,
+                 f"{persona_prompt('jinx')} {styles['device'][device]}", limit[device], 0.7)
 
 
 def budgets(text, plan, cfg):

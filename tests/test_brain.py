@@ -1,13 +1,13 @@
 """The LLM queue, the router and the brain API, with a fake Ollama so no GPU is needed."""
 import asyncio, json
 
-import pytest
+import httpx, pytest
 
 from brain.llm_queue import Call, LLMQueue
 from brain.ollama import ModelFault, Ollama
 from brain.router import TOOLS, build_prompt, budgets, cut, first_sentence, route, tool_format
-from common.config import config
-from common.errors import Fault
+from jinx_runtime.config import config
+from jinx_runtime.errors import Fault
 from conftest import wait_for
 
 
@@ -84,7 +84,7 @@ def test_five_failures_pause_the_model_for_five_minutes(queue, ollama):
         ollama.down = False
         with pytest.raises(Fault, match="keeps failing"):
             await queue.run(Call([{"role": "user", "content": "hi"}], max_tokens=3))
-        queue.open_until = 0                              # five minutes later
+        queue.breaker.open_until = 0                      # five minutes later
         return await queue.run(Call([{"role": "user", "content": "hi"}], max_tokens=3))
     assert scenario(queue, body())
 
@@ -104,7 +104,7 @@ def test_a_long_prompt_is_a_user_mistake_not_a_broken_model(queue, ollama):
         ollama.replies = [{"error": "this model's maximum context length is 8192 tokens, but the request exceeds"}]
         with pytest.raises(Fault, match="E_TOO_LARGE"):
             await queue.run(Call([{"role": "user", "content": "hi"}], max_tokens=3))
-        return queue.failures
+        return queue.breaker.times
     assert not scenario(queue, body())                    # and it never counts towards the five-minute pause
 
 
@@ -121,7 +121,7 @@ def test_watches_get_one_short_sentence_and_tired_users_a_calm_one():
     assert "1 sentence" in plan.style and plan.max_tokens == cfg["chat"]["max_answer_tokens"]["watch"]
     tired = route("laptop", "fatigued", cfg)
     assert tired.max_tokens == cfg["chat"]["max_answer_tokens"]["phone"]
-    assert route("laptop", None, cfg).persona == "jarvis"          # Sprint 1 has no personas
+    assert route("laptop", None, cfg).persona == "jinx"          # Sprint 1 has no personas
 
 
 def test_budgets_shrink_when_the_message_grows_and_refuse_the_impossible():
@@ -172,7 +172,7 @@ def test_chat_streams_and_keeps_both_sides_of_the_conversation(stack):
     status, lines = stack.chat("Do you remember the invoice app?")
     assert status == 200 and [l["type"] for l in lines] == ["start", "text", "text", "end"]
     end = lines[-1]
-    assert end["response"]["persona"] == "jarvis" and end["response"]["text"].startswith("Hello")
+    assert end["response"]["persona"] == "jinx" and end["response"]["text"].startswith("Hello")
     assert end["stats"]["search_ms"] >= 0 and end["stats"]["prompt_tokens_estimated"] > 0
     status, lines = stack.chat("And the second question?", session_id=lines[0]["session_id"])
     recent = [m["content"] for m in stack.ollama.prompts[-1]["messages"] if m["role"] == "user"]
@@ -243,3 +243,61 @@ def test_the_user_is_not_queued_behind_the_background(stack):
     assert stack.llm(messages=[{"role": "user", "content": "job"}], priority=3, max_tokens=10).status_code == 200
     assert stack.chat("quick question")[0] == 200
     wait_for(lambda: stack.ollama.finished >= 1)
+
+
+def test_the_stream_route_sends_the_words_as_they_are_written(stack):
+    status, lines = stack.stream_llm()
+    assert status == 200
+    pieces = [line["text"] for line in lines if "text" in line]
+    assert len(pieces) > 1 and "".join(pieces).strip().startswith("Hello")
+    last = lines[-1]
+    assert last["done"] is True and last["model"] and last["answer_tokens"] >= 1
+    assert "text" not in last
+
+
+def test_a_stream_that_fails_still_ends_with_one_error_line(stack):
+    stack.ollama.down = True                              # every model is gone, so nothing can answer
+    status, lines = stack.stream_llm()
+    assert status == 200                                  # the caller always gets a readable stream
+    assert lines[-1]["error"]["code"] in {"E_MODEL", "E_INTERNAL"} and lines[-1]["error"]["message"]
+
+
+def test_the_avatar_route_and_the_plain_route_share_one_prompt_shape(stack):
+    """Two routes, one prompt: the streaming path must not drift from the reply path."""
+    stack.stream_llm(max_tokens=220)
+    stack.llm(max_tokens=220)
+    streamed, plain = stack.ollama.prompts[-2], stack.ollama.prompts[-1]
+    assert streamed["messages"] == plain["messages"]
+    assert streamed["options"]["num_predict"] == plain["options"]["num_predict"]
+
+
+def test_the_same_prompt_replays_the_same_answer(stack):
+    """C6: one model call recorded, then the same bytes answered from the recording — no GPU."""
+    import jinx_testkit as kit
+    stack.ollama.replay = kit.Replay()
+    first = stack.chat("what should I do about the invoice app?")
+    second = stack.chat("what should I do about the invoice app?")
+    assert first[0] == second[0] == 200
+    text_of = lambda lines: " ".join(line.get("text", "") for line in lines)
+    assert text_of(first[1]) == text_of(second[1]) and text_of(first[1])
+    assert len(stack.ollama.replay) >= 1
+    assert "Hello there" in " ".join(text_of(first[1]).split())    # the recorded words, not a new sample
+
+
+def test_the_brain_runs_with_the_fake_llm_provider(monkeypatch):
+    """A4: `modules.llm: fake` gives the whole brain — queue, router, prompt — with no weights."""
+    from fakes import Server
+    from brain.api import create_app
+    cfg = dict(config())
+    cfg["modules"] = {**cfg.get("modules", {}), "llm": "fake"}
+    monkeypatch.setattr("brain.api.config", lambda: cfg)
+    app = create_app("http://nothing.invalid:11434", "http://memory.invalid:8000")
+    server = Server(app)
+    try:
+        r = httpx.Client(timeout=10, trust_env=False).post(
+            f"{server.url}/internal/v1/llm",
+            json={"messages": [{"role": "user", "content": "hello"}], "priority": 2})
+        assert r.status_code == 200 and "offline model" in r.json()["text"]
+        assert app.state.queue.ollama.name == "fake"
+    finally:
+        server.stop()

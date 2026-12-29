@@ -1,25 +1,52 @@
 """The memory service: the only one that opens the database."""
 import contextlib, os, threading
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timedelta, UTC
 from typing import Annotated, Literal
 
-from fastapi import Depends, Header
+from fastapi import Depends, Header, Response
 from pydantic import Field
 
-from common.config import config
-from common.contracts import Device, Domain, EnergyState, M
-from common.errors import Fault
-from common.service import make_app
-from common.util import tokens
-from memory import backup, progress_engine, store
+import jinx_ladder
+from jinx_runtime import metrics as c_metrics
+from jinx_runtime.config import config
+from jinx_contract import Device, Domain, EnergyState, M
+from jinx_runtime.errors import Fault
+from jinx_runtime.app import make_app
+from memory import backup, context as c_context, progress_engine, store
+from memory import index as c_index
 import memory.agent_store as agent_store
 from memory.agent_store import iso
 from memory.index import Embedder, Index
-from memory.search import MEMORY, Search
-from memory.vault import Vault, audit, device_for, from_recovery_code, to_recovery_code
+from memory.search import DETAILS, MEMORY, Search
+from memory.vault import Vault, audit, device_for, from_recovery_code, problems as db_problems, to_recovery_code
 
 Text = Annotated[str, Field(min_length=1, max_length=40_000, pattern=r"\S")]
 Status = Literal["seed", "active", "stalled", "shipped"]          # "archived" needs an approved proposal
+
+# What a caller may ask to search. These names go into SQL through memory.store, so the list is
+# closed here: an unknown table is a 422 that names it, not a KeyError five frames down.
+SEARCHABLE = tuple(DETAILS)          # exactly the tables the index and the word index can answer for
+
+
+def _entities(value) -> tuple:
+    """The tables a search may read, or E_VALIDATION naming the one that does not exist."""
+    if not isinstance(value, (list, tuple)) or not value:
+        raise Fault("E_VALIDATION", f"types: give a list from {', '.join(SEARCHABLE)}")
+    if bad := [v for v in value if v not in SEARCHABLE]:
+        raise Fault("E_VALIDATION", f"types: {', '.join(map(str, bad))} is not searchable "
+                                    f"(the tables are {', '.join(SEARCHABLE)})")
+    return tuple(value)
+
+
+def _limit(value, ceiling=50) -> int:
+    """A page size the database can answer. Beyond the ceiling is clamped, below one refused."""
+    try:
+        number = int(value)
+    except (TypeError, ValueError):
+        raise Fault("E_VALIDATION", "limit: give a whole number") from None
+    if number < 1:
+        raise Fault("E_VALIDATION", "limit: at least 1")
+    return min(number, ceiling)
 
 
 class Unlock(M):
@@ -108,14 +135,31 @@ class Reply(M):
     persona: str
 
 
+def _provider(cfg, port):
+    """The fake provider for a bound port, or None when the config names a real one (A4)."""
+    from jinx_testkit.providers import provider
+    return provider(port, cfg)
+
+
+def seed_fields(db, entity, record_id):
+    """The extra columns the contradiction detector wants for an idea; nothing for other tables."""
+    if entity != "thought_seeds":
+        return {}
+    seed = db.execute("SELECT captured_at, domain, status, transcript FROM thought_seeds WHERE id = ?",
+                      (record_id,)).fetchone()
+    return dict(seed) if seed else {}
+
+
 def create_app(data="/data", models="/models", qdrant_url=None, embed=None):
     cfg = config()
     model = cfg["models"]["embed"]
     vault = Vault(data)
-    embed = embed or Embedder(f"{models}/{model['name']}", model["max_tokens"])
+    chosen = embed or _provider(cfg, "embedder") or Embedder(f"{models}/{model['name']}", model["max_tokens"])
+    embed = c_index.CachedEmbedder(chosen)
     index = Index(vault, embed, model["name"], model["dim"], qdrant_url or os.environ.get("QDRANT_URL", "http://qdrant:6333"),
-                  os.environ.get("QDRANT_KEY", ""))
+                  os.environ.get("QDRANT_KEY", ""), quantize=str(cfg["search"].get("quantize", "int8")) != "off")
     search = Search(vault, index, embed, cfg["search"])
+    compiled = c_context.ContextCache()                 # the standing half of each session's prompt
     stopping = threading.Event()
 
     @contextlib.asynccontextmanager
@@ -282,12 +326,43 @@ def create_app(data="/data", models="/models", qdrant_url=None, embed=None):
         with vault.tx() as db:
             return device_for(db, body.token)
 
+    @app.post("/internal/v1/verify")
+    def verify(body: Token):
+        """Is the memory intact, and does the index still match it? Read-only, slow on a big file."""
+        with vault.tx() as db:
+            device_for(db, body.token)
+            found = db_problems(db)
+            rows = {name: db.execute(f"SELECT count(*) AS n FROM {name}").fetchone()["n"]
+                    for name in ("thought_seeds", "principles", "messages", "vector_points")}
+            per_collection = {r["collection"]: r["n"] for r in
+                              db.execute("SELECT collection, count(*) AS n FROM vector_points GROUP BY collection")}
+            stale = db.execute("SELECT count(*) AS n FROM vector_points WHERE embed_model != ?",
+                               (model["name"],)).fetchone()["n"]
+            journal = agent_store.journal_summary(db)
+        points = c_index.point_counts(index)
+        unmade = ([f"{journal['undoable_without_undo']} agent actions have no way back"]
+                  if journal["undoable_without_undo"] else []) + \
+                 ([f"{journal['unfinished']} agent actions never finished"] if journal["unfinished"] else [])
+        return {"ok": not found and not stale and not unmade,
+                "problems": (found + unmade)[:10],
+                "rows": rows,
+                "journal": journal,
+                "index": {"points": points, "expected": per_collection, "other_model": stale,
+                          "unreachable": sorted(n for n, c in points.items() if c is None),
+                          "model": model["name"]}}
+
     @app.post("/internal/v1/progress")
     def progress_items(body: ProgressIn):
         """Keeps what is quoted and confident, updates seed status, refreshes the conflicts."""
         with vault.tx() as db:
             return progress_engine.intake(db, cfg, embed, body.text, body.items,
                                           message_id=body.message_id, seed_ids=body.seed_ids)
+
+    @app.post("/internal/v1/metrics")
+    def metrics(body: dict):
+        """Turn numbers from the brain and the agent. Numbers only, and never in the way."""
+        kind = str(body.pop("kind", "turn"))
+        return c_metrics.record(kind, body, file=f"{data}/metrics.jsonl")
 
     @app.post("/internal/v1/energy/sample")
     def energy_sample(body: EnergySample):
@@ -305,18 +380,25 @@ def create_app(data="/data", models="/models", qdrant_url=None, embed=None):
         """Starts one turn: checks the token, saves the message, and returns what the answer needs."""
         with vault.tx() as db:
             device_for(db, body.token)
+        with vault.tx() as db:
+            version = c_context.write_version(db)
         recent = search.recent(body.session_id, body.budget["recent"]) if body.session_id else []
         with vault.tx() as db:                                        # saved first, so it survives if the model fails
             session_id, message_id = store.add_message(db, "user", body.text, body.session_id, body.device,
                                                        energy_state=body.energy_state and body.energy_state.model_dump())
         index.mark("messages", message_id)
-        principles, complete = search.find(body.text, ("principles",), max_tokens=body.budget["principles"])
+        # The principles of a session are compiled once per memory version: a conversation that changes
+        # nothing about the memory reuses the same list, byte for byte.
+        principles, reused = compiled.compiled(
+            "principles", version, lambda: search.standing_principles(body.budget["principles"]))
+        complete = principles[1]
+        principles = principles[0]
         memory, complete2 = search.find(body.text, MEMORY, cfg["search"]["keep"], body.budget["memory"],
                                         skip={message_id, *(m["id"] for m in recent)})
         with vault.tx() as db:
             circle = store.circular_ideas(db, cfg["triggers"]["circular_days"])
         return {"session_id": session_id, "message_id": message_id, "recent": recent, "principles": principles,
-                "memory": memory, "complete": complete and complete2,
+                "memory": memory, "complete": complete and complete2, "version": version, "compiled": reused,
                 "circular": sorted({i["id"] for i in memory} & circle)}
 
     @app.post("/internal/v1/messages")
@@ -517,36 +599,59 @@ def create_app(data="/data", models="/models", qdrant_url=None, embed=None):
             return [dict(r) for r in db.execute("SELECT * FROM v_stale_ideas")]
 
     @app.post("/internal/v1/similar")
-    def internal_similar(body: dict):
-        """True cosine similarity against one table, for the contradiction detector (8.7 step 1)."""
-        from memory.search import QUERY_PREFIX
-        vector = embed([QUERY_PREFIX + body["text"]])[0]
-        out = []
-        with vault.tx() as db:
-            for entity in body.get("entities", ["principles"]):
-                for record_id, chunk, score in index.search(vector, entity,
-                                                            body.get("limit", 8), body.get("min", 0.0)):
-                    full = store.live_text(db, entity, record_id)
-                    if not full:
-                        continue
-                    row = {"entity": entity, "id": record_id,
-                           "similarity": round(float(score), 4), "text": full}
-                    if entity == "thought_seeds":
-                        seed = db.execute(
-                            "SELECT captured_at, domain, status, transcript FROM thought_seeds WHERE id = ?",
-                            (record_id,)).fetchone()
-                        if seed:
-                            row.update(captured_at=seed["captured_at"], domain=seed["domain"],
-                                       status=seed["status"], transcript=seed["transcript"])
-                    out.append(row)
-        out.sort(key=lambda r: -r["similarity"])
-        return out[:body.get("limit", 8)]
+    async def internal_similar(body: dict, response: Response):
+        """True cosine similarity against one table, for the contradiction detector (8.7 step 1).
+
+        Two rungs: by meaning, then by words. A dead index lowers the answer to the full-text one
+        instead of failing the check that asked, and the headers say which rung spoke.
+        """
+        from starlette.concurrency import run_in_threadpool
+
+        entities = _entities(body.get("entities", ["principles"]))
+        limit = _limit(body.get("limit", 8))
+
+        async def by_meaning():
+            from memory.search import QUERY_PREFIX
+            vector = embed([QUERY_PREFIX + body["text"]])[0]
+
+            def look():
+                out = []
+                with vault.tx() as db:
+                    for entity in entities:
+                        for record_id, _chunk, score in index.search(vector, entity, limit, body.get("min", 0.0)):
+                            full = store.live_text(db, entity, record_id)
+                            if not full:
+                                continue
+                            out.append({"entity": entity, "id": record_id, "similarity": round(float(score), 4),
+                                        "text": full, **seed_fields(db, entity, record_id)})
+                return out
+            return await run_in_threadpool(look)
+
+        async def by_words():
+            def look():
+                out = []
+                with vault.tx() as db:
+                    for rank, hit in enumerate(search.find_words(body["text"], tuple(entities), limit)):
+                        if not (full := store.live_text(db, hit["entity"], hit["entity_id"])):
+                            continue
+                        out.append({"entity": hit["entity"], "id": hit["entity_id"],
+                                    "similarity": round(1 / (1 + rank), 4), "text": full,
+                                    **seed_fields(db, hit["entity"], hit["entity_id"])})
+                return out
+            return await run_in_threadpool(look)
+
+        result = await jinx_ladder.Ladder("memory", [("meaning", by_meaning), ("words", by_words)]).call()
+        response.headers.update(jinx_ladder.headers(result))
+        return sorted(result.value, key=lambda r: -r["similarity"])[:limit]
 
     @app.post("/internal/v1/search")
-    def internal_search(body: dict):
+    def internal_search(body: dict, response: Response):
         """What the agent may read, by meaning (section 8.5 read tools)."""
-        results, _ = search.find(body["text"], tuple(body.get("types", ["thought_seeds"])),
-                                 body.get("limit", 8), 400)
+        results, complete = search.find(body["text"], _entities(body.get("types", ["thought_seeds"])),
+                                        _limit(body.get("limit", 8)), 400)
+        response.headers["x-ladder"] = "meaning" if complete else "words"
+        if not complete:
+            response.headers["x-degraded"] = "meaning"      # the answer is real, just wordier
         return results
 
     @app.get("/internal/v1/seeds")
@@ -579,7 +684,7 @@ def create_app(data="/data", models="/models", qdrant_url=None, embed=None):
     @app.get("/internal/v1/progress/all")
     def internal_progress(days: int = 14):
         with vault.tx() as db:
-            cutoff = (datetime.now(timezone.utc) - timedelta(days=days)).strftime("%Y-%m-%dT%H:%M:%S.000Z")
+            cutoff = (datetime.now(UTC) - timedelta(days=days)).strftime("%Y-%m-%dT%H:%M:%S.000Z")
             return [dict(r) for r in db.execute(
                 "SELECT * FROM progress_events WHERE created_at >= ? ORDER BY created_at DESC LIMIT 200",
                 (cutoff,))]
@@ -606,7 +711,9 @@ def create_app(data="/data", models="/models", qdrant_url=None, embed=None):
                 row = db.execute("SELECT * FROM thought_seeds WHERE id = ?", (args["id"],)).fetchone()
                 if not row:
                     raise Fault("E_NOT_FOUND", "There is no such idea.")
-                before = {k: row[k] for k in args["changes"] if k in row.keys()}
+                # row.keys(), not `k in row`: sqlite3.Row iterates its *values*, so `in` asks whether
+                # the value equals the column name. That silently emptied every undo snapshot.
+                before = {k: row[k] for k in args["changes"] if k in row.keys()}   # noqa: SIM118
                 store.edit_idea(db, vault.clock, device, args["id"], args["changes"])
                 return {"id": args["id"],
                         "undo": {"op": "seed_edit", "args": {"id": args["id"], "changes": before}}}

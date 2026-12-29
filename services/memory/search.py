@@ -1,10 +1,10 @@
 """Hybrid search: by meaning (Qdrant) and by words (SQLite), joined into one ranked list."""
 import re
-from datetime import datetime, timezone
+from datetime import datetime, UTC
 
 import httpx
 
-from common.util import clip, tokens
+from jinx_runtime.util import clip, tokens
 from memory.index import QUERY_PREFIX, chunks
 from memory.store import live_text
 
@@ -17,7 +17,7 @@ DETAILS = {        # when it was said, what it is, and which half of life it bel
     "thought_seeds": "SELECT captured_at AS at, 'idea' AS kind, domain FROM thought_seeds WHERE id = ?",
     "principles": """SELECT v.valid_from AS at, p.kind, p.domain FROM principles p
                      JOIN principle_versions v ON v.principle_id = p.id AND v.version = p.current_version WHERE p.id = ?""",
-    "messages": "SELECT created_at AS at, CASE role WHEN 'user' THEN 'you' ELSE 'jarvis' END AS kind, NULL AS domain FROM messages WHERE id = ?",
+    "messages": "SELECT created_at AS at, CASE role WHEN 'user' THEN 'you' ELSE 'jinx' END AS kind, NULL AS domain FROM messages WHERE id = ?",
 }
 MEMORY = ("thought_seeds", "messages")
 
@@ -30,6 +30,47 @@ def content_words(text):
 class Search:
     def __init__(self, vault, index, embed, settings):
         self.vault, self.index, self.embed, self.set = vault, index, embed, settings
+
+    def find_words(self, text, entities=MEMORY, limit=8):
+        """The words-only rung of the ladder: the full-text index, no vectors, no Qdrant.
+
+        Same index as the hybrid search, without the meaning half, so a dead index still finds the
+        note that says the word you said.
+        """
+        words = content_words(text)
+        if not words:
+            return []
+        query = " OR ".join(f'"{w}"' for w in words)
+        with self.vault.tx() as db:
+            return [dict(r) for r in db.execute(
+                f"""SELECT entity, entity_id, snippet(search_fts, 2, '', '', ' … ', 60) AS piece FROM search_fts
+                    WHERE search_fts MATCH ? AND entity IN ({','.join('?' * len(entities))}) ORDER BY rank LIMIT ?""",
+                (query, *entities, limit))]
+
+    def standing_principles(self, max_tokens=None):
+        """The principles in force, newest version of each, in a stable order. (items, complete).
+
+        The rules of the house do not depend on what this message is about: searching them by meaning
+        every turn cost a vector query and gave a different answer for the same words. This is the
+        whole set, deterministically ordered, trimmed to fit — and the caller caches it by version.
+        """
+        with self.vault.tx() as db:
+            rows = [dict(r) for r in db.execute(
+                """SELECT p.id, p.kind, p.domain, v.statement AS text, v.valid_from AS at,
+                          v.version AS version, v.rationale AS why
+                     FROM principles p
+                     JOIN principle_versions v ON v.principle_id = p.id AND v.version = p.current_version
+                    ORDER BY p.kind, v.valid_from, p.id""")]
+        kept, used = [], 0
+        for row in rows:
+            cost = tokens(f"{row['text']} {row.get('why') or ''}") + 12
+            if max_tokens and used + cost > max_tokens:
+                continue                                   # a long principle does not crowd out the rest
+            kept.append({"entity": "principles", "id": row["id"], "kind": row["kind"],
+                         "domain": row["domain"], "at": row["at"], "text": row["text"],
+                         "score": float(row["version"] or 1)})
+            used += cost
+        return kept, True
 
     def find(self, text, entities=(*MEMORY, "principles"), limit=8, max_tokens=None, domain=None, skip=(), vector=None):
         """Returns (items, complete). complete is False when Qdrant is down and only words were searched."""
@@ -64,12 +105,12 @@ class Search:
                 d = db.execute(DETAILS[entity], (record_id,)).fetchone()
                 if record_id in skip or piece.strip().lower() == text.strip().lower():
                     continue
-                days = max(0, (datetime.now(timezone.utc) - datetime.fromisoformat(d["at"])).total_seconds() / 86400)
+                days = max(0, (datetime.now(UTC) - datetime.fromisoformat(d["at"])).total_seconds() / 86400)
                 score *= 1 + s["recent_boost"] * 0.5 ** (days / s["recent_half_life_days"])
                 if domain and d["domain"] == domain:
                     score *= 1 + s["same_domain_boost"]
-                if d["kind"] == "jarvis":
-                    score *= s["weight_jarvis_said"]
+                if d["kind"] == "jinx":
+                    score *= s["weight_jinx_said"]
                 elif d["kind"] == "you" and piece.rstrip().endswith("?"):
                     score *= s["weight_you_asked"]
                 items.append({"entity": entity, "id": record_id, "kind": d["kind"], "domain": d["domain"], "at": d["at"],

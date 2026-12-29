@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# Runs the probe inside every JARVIS container's own network namespace.
+# Runs the probe inside every JINX container's own network namespace.
 set -uo pipefail
 cd "$(dirname "$0")/.." || exit 1
-probe() { docker run --rm --pull never --network "$1" jarvis/app:2.0.0 python -m common.netprobe 2>&1; }
+probe() { docker run --rm --pull never --network "$1" jinx/app:2.0.0 python -m jinx_cli.netprobe 2>&1; }
 
 want=$(docker compose config --services 2>/dev/null | wc -l)
 mapfile -t ids < <(docker compose ps -q 2>/dev/null)
@@ -24,6 +24,6 @@ done
 if out=$(probe bridge); then
   echo "ok    Windows Firewall  $out"
 else
-  echo "note  Windows Firewall  $out. JARVIS itself is not affected, but run scripts/firewall.ps1 for the second wall"
+  echo "note  Windows Firewall  $out. JINX itself is not affected, but run scripts/firewall.ps1 for the second wall"
 fi
 exit "$fail"

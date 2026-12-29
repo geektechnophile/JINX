@@ -4,7 +4,7 @@ The model is fetched once by scripts/fetch_llms.sh and loaded from disk — neve
 internet. faster-whisper carries huggingface_hub for downloads; this service only ever passes
 it a local folder, and the netguard would block any download anyway.
 """
-from common.errors import Fault
+from jinx_runtime.errors import Fault
 
 
 class WhisperSTT:

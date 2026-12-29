@@ -4,7 +4,7 @@ With Kokoro sound timings the mouth makes one of 8 shapes per sound. Without the
 opens by loudness. Either way the desktop app gets shapes timed against the audio clock, and
 the sound stays within 45 ms ahead or 125 ms behind the lips.
 """
-from common.contracts import LipMove
+from jinx_contract import LipMove
 
 # The 8 shapes of section 11.4, and the sounds that make them.
 SHAPES = {

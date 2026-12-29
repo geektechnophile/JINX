@@ -1,14 +1,12 @@
-/** Avatar event contract v1. The real backend and the hardcoded one both speak exactly this. */
-export const PROTOCOL_VERSION = 1;
-export const EMOTIONS = ['neutral', 'happy', 'sad', 'excited', 'angry', 'confused', 'laughing'] as const;
-export const POSTURES = ['standing', 'sitting', 'sleeping', 'walking', 'leaning', 'bending', 'turning'] as const;
-export const GESTURES = ['wave', 'openPalms', 'handOnHip', 'offerRight', 'offerLeft', 'handOnHeart', 'shrug', 'countThree', 'beatBoth', 'beatRight', 'pointViewer', 'raiseFinger', 'coverMouth', 'celebrate', 'fists', 'chop', 'explain', 'pointUp', 'pointRight', 'disagree', 'agree', 'bigSize', 'weigh', 'stopPalm', 'pinch', 'chinTouch', 'bow', 'stretch', 'cupEar', 'crossArms'] as const;
-export const VISEMES = ['sil', 'MBP', 'FV', 'TH', 'DD', 'SS', 'SH', 'KK', 'RR', 'EE', 'EH', 'AA', 'OH', 'UU'] as const;
-export type Emotion = typeof EMOTIONS[number];
-export type Posture = typeof POSTURES[number];
-export type Gesture = typeof GESTURES[number];
-export type Viseme = typeof VISEMES[number];
-export type Conversation = 'idle' | 'listening' | 'thinking' | 'speaking';
+/** Avatar event contract v1. The real backend and the hardcoded one both speak exactly this.
+ *
+ *  The vocabulary below is generated from services/jinx_contract/vocabulary.py by
+ *  scripts/gen_protocol.py — a new gesture or voice id is a Python edit, not a second one here.
+ *  `python scripts/gen_protocol.py --check` runs in the suite, so drift is a failing test.
+ */
+export * from './vocabulary.generated';
+import { EMOTIONS, GESTURES, POSTURES, PROTOCOL_VERSION, VISEMES } from './vocabulary.generated';
+import type { Conversation, Emotion, Gesture, Persona, Posture, Voice, Viseme } from './vocabulary.generated';
 
 export interface SpeechSegment {
   replyId: string; index: number; text: string;
@@ -40,6 +38,8 @@ export type ClientCommand =
   | { type: 'userSpeechEnd'; durationMs: number; audio?: { mime: string; base64: string } }
   | { type: 'cancel'; reason: 'voice' | 'button' | 'keyboard' }
   | { type: 'playback'; replyId: string; index: number; phase: 'started' | 'finished' }
+  | { type: 'persona'; persona: Persona }
+  | { type: 'voice'; voice: Voice }
   | { type: 'clearData' };
 
 export type Link = 'connecting' | 'online' | 'offline';

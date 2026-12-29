@@ -2,7 +2,7 @@
 
 The desktop app records and plays (containers cannot open a microphone); this service hears the
 end of speech after 0.7 s of silence, turns it into text with the energy score of section 11.2,
-and turns each sentence back into sound with its lip shapes. Talking over JARVIS for 0.25 s
+and turns each sentence back into sound with its lip shapes. Talking over JINX for 0.25 s
 stops it.
 """
 import asyncio
@@ -10,17 +10,17 @@ import base64
 import contextlib
 import os
 import time
-from datetime import datetime, timezone
+from datetime import datetime, UTC
 
 import httpx
 from fastapi import WebSocket, WebSocketDisconnect
 
-from common import contracts as c
-from common.config import config
-from common.errors import Fault
-from common.service import make_app
+import jinx_contract as c
+from jinx_runtime.config import config
+from jinx_runtime.errors import Fault
+from jinx_runtime.app import make_app
 
-from voice import prosody
+from voice import prosody, voices
 from voice.stt import WhisperSTT
 from voice.tts import KokoroTTS, chunk
 
@@ -52,9 +52,15 @@ class Ear:
         return None
 
     def over(self, frame):
-        """While JARVIS talks: True once the user has talked over it for `barge_in_ms`."""
+        """While JINX talks: True once the user has talked over it for `barge_in_ms`."""
         self.barge_ms = self.barge_ms + self.frame_ms if _voiced(frame) else 0
         return self.barge_ms >= self.barge_ms_limit
+
+
+def _bound(cfg, port="speaker"):
+    """True when `modules.<port>` is bound to the fake provider (A4), so no model is loaded."""
+    from jinx_runtime.modules import using_fake
+    return True if using_fake(cfg, port) else None
 
 
 def _voiced(frame):
@@ -68,20 +74,22 @@ def _voiced(frame):
 def create_app(stt=None, tts=None, memory_url=None):
     cfg = config()
     models = os.environ.get("MODELS_DIR", "/models")
-    if os.environ.get("VOICE_FAKE") == "1":              # the sandbox demo; never set on the laptop
-        from voice.demo import DemoSTT, DemoTTS
-        stt, tts = stt or DemoSTT(), tts or DemoTTS()
+    speaker, transcriber = _bound(cfg), _bound(cfg, "transcriber")
+    if os.environ.get("VOICE_FAKE") == "1" or speaker is not None or transcriber is not None:
+        from jinx_testkit.providers import FakeSpeaker, FakeTranscriber
+        stt = stt or FakeTranscriber()
+        tts = tts or FakeSpeaker()
     stt = stt or WhisperSTT(models, **{k: cfg["models"]["stt"][k] for k in ("compute_type", "threads")})
     tts = tts or KokoroTTS(models, voice=cfg["models"]["tts"]["voice"])
-    memory = httpx.AsyncClient(base_url=memory_url or os.environ.get("MEMORY_URL", "http://memory:8000"),
-                               timeout=30, trust_env=False)
+    from jinx_runtime import http as c_http
+    memory = c_http.async_client(memory_url or os.environ.get("MEMORY_URL", "http://memory:8000"), "normal")
 
     def to_text(pcm):
         text, words = stt.transcribe(bytes(pcm), SAMPLE_RATE)
         return text, words
 
     async def the_energy(pcm, text):
-        at = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
+        at = datetime.now(UTC).isoformat().replace("+00:00", "Z")
         wpm, pause_share, pitch_sd = prosody.analyse(bytes(pcm), SAMPLE_RATE, text)
         base = cfg["energy"]["defaults"]                # fixed values stand in until there are 20 samples
         with contextlib.suppress(httpx.HTTPError):
@@ -104,16 +112,21 @@ def create_app(stt=None, tts=None, memory_url=None):
         return {"text": text, "energy": (await the_energy(pcm, text)).model_dump(),
                 "duration_ms": round(len(pcm) / 2 / SAMPLE_RATE * 1000)}
 
-    def speak_body(text):
-        pcm, sample_rate, timings = tts.speak(text)
-        return chunk(text, timings if tts.has_timings else None, pcm, sample_rate, tts.has_timings)
+    def speak_body(text, voice_id=None):
+        spec = voices.by_id(voice_id) if voice_id else None
+        if spec is None:                       # the configured default voice
+            pcm, sample_rate, timings = tts.speak(text)
+            has = bool(tts.has_timings)
+        else:
+            pcm, sample_rate, timings, has = voices.speak(spec, text, tts)
+        return chunk(text, timings if has else None, pcm, sample_rate, has)
 
     app = make_app("voice", health=lambda: {"listening": True})
 
     async def on_speak(body):
         if not body.get("text", "").strip():
             raise Fault("E_VALIDATION", "There is nothing to say.")
-        return await asyncio.to_thread(speak_body, body["text"])
+        return await asyncio.to_thread(speak_body, body["text"], body.get("voice"))
 
     async def on_transcribe(body):
         try:
@@ -131,7 +144,7 @@ def create_app(stt=None, tts=None, memory_url=None):
         """One live turn: audio in, `speech.start` and `transcript.final` out, sentences spoken back."""
         await ws.accept()
         ear = Ear(cfg["voice"]["end_of_speech_ms"], cfg["voice"]["barge_in_ms"])
-        busy = {"until": 0.0, "task": None}         # JARVIS is talking until the sound has played
+        busy = {"until": 0.0, "task": None}         # JINX is talking until the sound has played
 
         async def say(text):
             try:
@@ -140,7 +153,7 @@ def create_app(stt=None, tts=None, memory_url=None):
                 await ws.send_json({"type": "tts.chunk", **body})
                 await ws.send_json({"type": "tts.end"})
             except Fault as e:
-                await ws.send_json({"type": "error", **e.body()})
+                await ws.send_json(e.event())
 
         try:
             while True:
@@ -153,19 +166,19 @@ def create_app(stt=None, tts=None, memory_url=None):
                         continue
                     if time.monotonic() < busy["until"] and ear.over(frame):
                         if busy["task"] and not busy["task"].done():
-                            busy["task"].cancel()           # talking over JARVIS stops it
+                            busy["task"].cancel()           # talking over JINX stops it
                         busy["until"] = 0.0
                         ear.reset()
                         await ws.send_json({"type": "barge_in"})
                         continue
                     state = ear.feed(frame, message.get("dur_ms"))
                     if state == "speech_start" and time.monotonic() >= busy["until"]:
-                        await ws.send_json({"type": "speech.start"})   # while JARVIS talks, this is a barge instead
+                        await ws.send_json({"type": "speech.start"})   # while JINX talks, this is a barge instead
                     elif state == "end":
                         try:
                             result = await transcribe_body(bytes(ear.pcm))
                         except Fault as e:
-                            await ws.send_json({"type": "error", **e.body()})
+                            await ws.send_json(e.event())
                             ear.reset()
                             continue
                         ear.reset()
@@ -185,7 +198,7 @@ def create_app(stt=None, tts=None, memory_url=None):
                         try:
                             result = await transcribe_body(bytes(ear.pcm))
                         except Fault as e:
-                            await ws.send_json({"type": "error", **e.body()})
+                            await ws.send_json(e.event())
                             ear.reset()
                             continue
                         ear.reset()

@@ -38,7 +38,8 @@ def fake_embed(texts, dim=384):
 class FakeQdrant:
     def __init__(self, key=""):
         self.key, self.data, self.down, self.calls = key, {}, False, []
-        self.app = Starlette(routes=[Route("/{path:path}", self.handle, methods=["GET", "PUT", "POST", "DELETE"])])
+        self.app = Starlette(routes=[Route("/{path:path}", self.handle,
+                                          methods=["GET", "PUT", "POST", "DELETE", "PATCH"])])
 
     async def handle(self, request):
         body = await request.json() if await request.body() else {}
@@ -50,7 +51,11 @@ class FakeQdrant:
             return JSONResponse({"status": {"error": "Unauthorized"}}, 401)
         name, rest, points = path[1], "/".join(path[2:]), self.data.get(path[1], {}).get("points")
         if request.method == "PUT" and not rest:
-            self.data[name] = {"vectors": body["vectors"], "points": {}}
+            self.data[name] = {"vectors": body["vectors"], "points": {},
+                               "quantization_config": body.get("quantization_config")}
+            return self.ok(True)
+        if request.method == "PATCH" and not rest:
+            self.data[name]["quantization_config"] = body.get("quantization_config")
             return self.ok(True)
         if points is None:
             return JSONResponse({"status": {"error": f"Not found: Collection `{name}` doesn't exist!"}}, 404)
@@ -73,7 +78,7 @@ class FakeQdrant:
                             "next_page_offset": ids[start + len(page)] if start + len(page) < len(ids) else None})
         if rest == "points/query":
             scored = [{"id": p["id"], "version": 1, "payload": p["payload"],
-                       "score": sum(a * b for a, b in zip(p["vector"], body["query"]))} for p in points.values()]
+                       "score": sum(a * b for a, b in zip(p["vector"], body["query"], strict=False))} for p in points.values()]
             scored = sorted((s for s in scored if s["score"] >= body["score_threshold"]), key=lambda s: -s["score"])
             return self.ok({"points": scored[:body["limit"]]})
         return JSONResponse({"status": {"error": "unknown path"}}, 404)
@@ -92,7 +97,7 @@ SMART_REPLIES = {
                "Fix that list first, then build the simple version and keep it only if it survives.",
     "lateral": "mood: surprised\nWhat if the invoice app is not an app, but a weekly email that writes itself? "
                "Try the smallest strange version first: it may beat the big one.",
-    "jarvis": "mood: smile\nStart with the smallest version that does the job, and put a date on it. "
+    "jinx": "mood: smile\nStart with the smallest version that does the job, and put a date on it. "
               "I wrote the idea down; bring me the trade-off when you want the Boardroom.",
 }
 
@@ -107,6 +112,12 @@ def contract_reply(body):
     props = set((body.get("format") or {}).get("properties", {}))
     text = next((m["content"] for m in reversed(body.get("messages", [])) if m["role"] == "user"), "")
     text = _re.sub(r"</?note>", "", text).strip()
+    if "critiques" in props:
+        return _json.dumps({"critiques": [
+            {"who": "architect", "point": "Split the invoice app into two screens.", "why": "one screen grows",
+             "severity": 3},
+            {"who": "skeptic", "point": "One file is enough.", "why": "no users yet", "severity": 2},
+            {"who": "lateral", "point": "Try both for a week.", "why": "cheap experiment", "severity": 3}]})
     if "items" in props:
         return extraction_reply(body["messages"])
     if "expected" in props:
@@ -173,7 +184,7 @@ def smart_reply(messages):
         return '{"point": "Nobody wrote down what happens on failure.", "why": "No error path was planned.", "severity": 3}'
     if "Role: The Lateral Thinker" in system:
         return '{"point": "Try the strange small version first.", "why": "A weekly email may beat the app.", "severity": 2}'
-    return SMART_REPLIES["jarvis"]
+    return SMART_REPLIES["jinx"]
 
 
 class FakeOllama:
@@ -183,6 +194,7 @@ class FakeOllama:
         self.replies, self.loaded, self.prompts, self.log = [], {}, [], []
         self.pace, self.active, self.most_active, self.finished = 0.0, 0, 0, 0
         self.does_not_fit, self.no_memory, self.down = set(), set(), False
+        self.replay = None                     # jinx_testkit.Replay: record the first answer, repeat it after
         self.crash_error = "llama runner process has terminated"
         self.app = Starlette(routes=[Route("/api/chat", self.chat, methods=["POST"]), Route("/api/ps", self.ps)])
 
@@ -220,6 +232,13 @@ class FakeOllama:
             reply = "Hello there."
         if isinstance(reply, dict):
             return JSONResponse(reply, 400)
+        if self.replay is not None:                 # C6: the same prompt always gets the same words
+            import jinx_testkit as kit
+            shape = {k: body.get(k) for k in ("format", "options") if body.get(k) is not None}
+            try:
+                reply = self.replay.lookup(body["messages"], shape)
+            except kit.MissingAnswer:
+                self.replay.record(body["messages"], reply, shape)
         return StreamingResponse(self.stream(reply), media_type="application/x-ndjson")
 
     async def stream(self, reply):
@@ -253,11 +272,12 @@ class FakeSTT:
 class FakeTTS:
     """Sound without a model: one second of a quiet tone, and phoneme timings when asked."""
     def __init__(self, has_timings=True):
-        self.has_timings, self.said = has_timings, []
+        self.has_timings, self.said, self.calls = has_timings, [], []
 
-    def speak(self, text):
+    def speak(self, text, **kw):
         import numpy as np
         self.said.append(text)
+        self.calls.append((text, kw))
         if text == "boom":
             raise RuntimeError("the fake blew up")
         seconds = max(0.2, min(2.0, len(text) / 40))

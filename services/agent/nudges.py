@@ -3,7 +3,7 @@
 After three dismissals in a row the limit is halved. Each nudge is one sentence with one
 action, which the tool's argument check already enforces.
 """
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timedelta, UTC
 
 LIMITS = {"laptop": 3, "phone": 3, "watch": 2}
 QUIET = (22, 7)                                  # none between 22:00 and 07:00
@@ -11,7 +11,7 @@ MIN_GAP_MINUTES = 90
 
 
 def _now():
-    return datetime.now(timezone.utc)
+    return datetime.now(UTC)
 
 
 def allowed(store, device="laptop"):

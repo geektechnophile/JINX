@@ -9,7 +9,7 @@ import { WatchMicroView } from "../jinx/src/screens/WatchMicroView";
 import { useAvatarSocket } from "../jinx/src/avatar/useAvatarSocket";
 import { Timebox, oneSentence } from "../shared/synckit.js";
 
-const AVATAR_WS = "ws://jarvis.lan:8765/avatar";
+const AVATAR_WS = "ws://jinx.lan:8765/avatar";
 
 export default function App() {
   const { event } = useAvatarSocket(AVATAR_WS);

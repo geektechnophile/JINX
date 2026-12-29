@@ -10,11 +10,11 @@ import os
 import secrets
 import sqlite3
 import time
-from datetime import datetime, timezone
+from datetime import datetime, UTC
 
 
 def now_iso():
-    return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%f")[:-3] + "Z"
+    return datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%S.%f")[:-3] + "Z"
 
 
 def stamp_key(stamp):
@@ -28,9 +28,27 @@ def sha256_hex(data: bytes) -> str:
 
 class Store:
     def __init__(self, path="/data/sync/sync.db"):
-        os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
+        folder = os.path.dirname(path) or "."
+        try:
+            os.makedirs(folder, exist_ok=True)
+            self.db = sqlite3.connect(path, check_same_thread=False)
+        except (OSError, sqlite3.Error) as exc:
+            # Two causes look identical from sqlite: the folder is not this container's to write in,
+            # or the container holds a stale mount of a folder that has since been fixed. Report what
+            # this container can actually see, so the next person does not have to guess.
+            try:
+                seen = f"mode {oct(os.stat(folder).st_mode & 0o777)}"
+            except OSError:
+                seen = "missing"
+            raise RuntimeError(
+                f"cannot open the sync database {path}: {exc}. This container runs as "
+                f"uid={os.geteuid()} gid={os.getegid()} and sees {folder} as {seen}, "
+                f"{'writable' if os.access(folder, os.W_OK) else 'not writable'} for it. "
+                "If it is not writable, on the laptop: sudo chown -R \"$(id -u):$(id -g)\" data/sync. "
+                "If it is writable, this container is holding an old mount: "
+                "docker compose up -d --force-recreate sync."
+            ) from exc
         self.path = path
-        self.db = sqlite3.connect(path, check_same_thread=False)
         self.db.row_factory = sqlite3.Row
         self.db.executescript("""
             CREATE TABLE IF NOT EXISTS devices (
@@ -56,9 +74,9 @@ class Store:
 
     def pairing_create(self, kind):
         pid, code = secrets.token_hex(8), f"{secrets.randbelow(1000000):06d}"
-        expires = datetime.now(timezone.utc).timestamp() + 300  # one code, five minutes
+        expires = datetime.now(UTC).timestamp() + 300  # one code, five minutes
         self.db.execute("INSERT INTO pairings (id, kind, code, expires_at, created_at) VALUES (?,?,?,?,?)",
-                        (pid, kind, code, datetime.fromtimestamp(expires, timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%f")[:-3] + "Z", now_iso()))
+                        (pid, kind, code, datetime.fromtimestamp(expires, UTC).strftime("%Y-%m-%dT%H:%M:%S.%f")[:-3] + "Z", now_iso()))
         self.db.commit()
         return {"id": pid, "kind": kind, "code": code, "expires_in": 300}
 

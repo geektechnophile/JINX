@@ -8,7 +8,7 @@ from agent import jobs as jobs_mod
 from agent.graph import Runner
 from agent.jobs import Agent
 from agent.store import Events, Llama, Store
-from agent.tools import TOOLS, run_tool
+from agent.tools import run_tool
 
 
 @pytest.fixture
@@ -143,7 +143,7 @@ def test_triggers_queue_one_job_per_key(agency):
     agency["stack"].mem("POST", "ideas", {"text": "One seed that needs a concept note."})
     agency["agent"].host_report({"at": jobs_mod.iso(), "on_ac": True, "idle_seconds": 0})
     first = agency["agent"].tick()
-    second = agency["agent"].tick()
+    agency["agent"].tick()
     assert any(j["kind"] == "enrich_seed" for j in first)
     keys = [j["idem_key"] for j in agency["store"].jobs()]
     assert len(keys) == len(set(keys))                  # the same trigger never queues twice
@@ -164,3 +164,25 @@ def test_background_jobs_wait_two_minutes_after_the_last_message(agency):
                                  "last_message_at": jobs_mod.iso()})
     agency["agent"].tick()
     assert agency["agent"].run_next()["state"] == "waiting"
+
+
+def test_verify_reads_the_agent_journal(agency):
+    """C5: the actions the agent took are part of what verify checks, not a side file nobody reads."""
+    stack, store = agency["stack"], agency["store"]
+    seed = idea(stack, "The invoice app should show the month first.")
+    stack.ollama.replies = [
+        json.dumps({"tool": "tag_seed", "reason": "clean the words", "expected": "a clearer transcript"}),
+        json.dumps({"id": seed, "transcript": "The invoice app opens on the month."}),
+        json.dumps({"goal_met": True, "problem": None, "lesson": ""}),
+    ]
+    out = agency["runner"].run("polish the idea about the invoice app", budget="micro")
+    token = stack.http.headers["Authorization"].removeprefix("Bearer ")
+    report = stack.http.post(f"{stack.memory.url}/internal/v1/verify", json={"token": token}).json()
+    assert report["journal"]["total"] >= 1 and report["journal"]["unfinished"] == 0
+    assert report["journal"]["undoable_without_undo"] == 0 and report["ok"] is True
+
+    store._call("POST", "/internal/v1/tool_calls", json={"run_id": out["run_id"], "step": 99,
+                                                        "tool": "tag_seed", "args": {}, "state": "running"})
+    report = stack.http.post(f"{stack.memory.url}/internal/v1/verify", json={"token": token}).json()
+    assert report["journal"]["unfinished"] == 1 and report["ok"] is False
+    assert any("never finished" in problem for problem in report["problems"])

@@ -4,7 +4,7 @@ from datetime import date, timedelta
 
 import pytest
 
-from common.errors import Fault
+from jinx_runtime.errors import Fault
 from conftest import ROOT
 from memory import backup, store
 from memory.vault import Vault, to_recovery_code
@@ -64,7 +64,7 @@ def test_a_damaged_backup_is_noticed(filled, tmp_path, damage):
     file.write_bytes(raw)
     r = program("restore", file, tmp_path / "x", key=filled.key.hex())
     assert r.returncode == 1 and "FAILED" in r.stderr
-    assert not (tmp_path / "x/jarvis.db").exists()
+    assert not (tmp_path / "x/jinx.db").exists()
 
 
 def test_a_failed_check_keeps_the_older_backup(filled, monkeypatch):
@@ -79,24 +79,24 @@ def test_a_failed_check_keeps_the_older_backup(filled, monkeypatch):
 def test_keeps_seven_days_and_four_weeks(tmp_path):
     today = date(2026, 12, 22)
     for n in range(60):
-        (tmp_path / f"jarvis-{today - timedelta(n)}.db").touch()
-    (tmp_path / "jarvis-notes.txt").touch()
+        (tmp_path / f"jinx-{today - timedelta(n)}.db").touch()
+    (tmp_path / "jinx-notes.txt").touch()
     backup.clean_up(tmp_path, 7, 4)
-    left = sorted(f.name[7:17] for f in tmp_path.glob("jarvis-*.db"))
+    left = sorted(f.stem[len(backup.PREFIX):] for f in tmp_path.glob(f"{backup.PREFIX}*.db"))
     assert left == ["2026-12-06", "2026-12-13", "2026-12-16", "2026-12-17", "2026-12-18", "2026-12-19", "2026-12-20",
                     "2026-12-21", "2026-12-22"]                      # two Sundays, plus the last seven days
-    assert (tmp_path / "jarvis-notes.txt").exists()
+    assert (tmp_path / "jinx-notes.txt").exists()
 
 
 def test_second_copy_is_equal_and_survives_a_new_install(tmp_path):
     here, there = tmp_path / "here", tmp_path / "there"
     here.mkdir(), there.mkdir()
-    (here / "jarvis-2026-12-22.db").write_bytes(b"new")
-    (there / "jarvis-2026-12-21.db").write_bytes(b"old")
+    (here / "jinx-2026-12-22.db").write_bytes(b"new")
+    (there / "jinx-2026-12-21.db").write_bytes(b"old")
     r = program("copy", here, there)
-    assert "jarvis-2026-12-22.db" in r.stdout, r.stderr
-    assert (there / "jarvis-2026-12-22.db").read_bytes() == b"new" and (there / "jarvis-2026-12-21.db").exists()
+    assert "jinx-2026-12-22.db" in r.stdout, r.stderr
+    assert (there / "jinx-2026-12-22.db").read_bytes() == b"new" and (there / "jinx-2026-12-21.db").exists()
     assert backup.copy(here, there, KEEP) == []
-    (here / "jarvis-2026-12-22.db").unlink()                         # an empty folder after a new install
+    (here / "jinx-2026-12-22.db").unlink()                         # an empty folder after a new install
     backup.copy(here, there, KEEP)
     assert len(list(there.iterdir())) == 2

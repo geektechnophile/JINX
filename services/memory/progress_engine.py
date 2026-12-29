@@ -8,10 +8,10 @@ the LLM, and the Idea-to-Action Scoreboard reads the same tables.
 import json
 import math
 import re
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timedelta, UTC
 
-from common.errors import Fault
-from common.util import now, uuid7
+from jinx_runtime.errors import Fault
+from jinx_runtime.util import now, uuid7
 
 WORKING = re.compile(r"\b(i'?m working on|working on|started|building|draft(?:ed|ing)|making progress on|on it)\b", re.I)
 FINISHED = re.compile(r"\b(finished|shipped|it'?s done|all done|completed|wrapped up|launched|released)\b", re.I)
@@ -48,7 +48,7 @@ def match_goal(db, cfg, embed, item):
     needle = f"{item.get('goal_hint') or ''} {item['text']}".strip()
     vectors = embed([needle] + [f"{g['title']} {g['area'] or ''}" for g in goals])
     best, best_score = None, cfg["progress"]["goal_match_similarity"]
-    for goal, vector in zip(goals, vectors[1:]):
+    for goal, vector in zip(goals, vectors[1:], strict=False):
         score = cosine(vectors[0], vector)
         if score >= best_score:
             best, best_score = goal["id"], score
@@ -56,7 +56,7 @@ def match_goal(db, cfg, embed, item):
 
 
 def cosine(a, b):
-    dot = sum(x * y for x, y in zip(a, b))
+    dot = sum(x * y for x, y in zip(a, b, strict=False))
     na = math.sqrt(sum(x * x for x in a)) or 1.0
     nb = math.sqrt(sum(y * y for y in b)) or 1.0
     return dot / (na * nb)
@@ -87,13 +87,23 @@ def _set_status(db, seed_id, status):
 
 def sweep_stalled(db, days=14):
     """`active` but nothing happened for N days becomes `stalled` (section 10.4)."""
-    cutoff = (datetime.now(timezone.utc) - timedelta(days=days)).strftime("%Y-%m-%dT%H:%M:%S.000Z")
+    cutoff = (datetime.now(UTC) - timedelta(days=days)).strftime("%Y-%m-%dT%H:%M:%S.000Z")
     for row in db.execute("SELECT id FROM thought_seeds WHERE status = 'active' AND deleted_at IS NULL "
                           "AND last_touched_at < ?", (cutoff,)).fetchall():
         _set_status(db, row["id"], "stalled")
 
 
 # ---------- conflicts between work and personal goals: plain rules only ----------
+def clock():
+    """Today, in the one place the rules read it, so a test can hold a day still.
+
+    These rules are about a week and a fortnight. A test that hard-codes the dates it inserts passes
+    in the month it was written and fails for everyone after, which is how two of them spent a year
+    red. The rules ask here; the tests say what day it is.
+    """
+    return datetime.now(UTC)
+
+
 def find_conflicts(db, cfg):
     rules = cfg["progress"]["conflicts"]
     found = _late_work_vs_recovery(db, rules) + _deadline_clash(db, rules) + _one_sided_fortnight(db, rules)
@@ -160,13 +170,13 @@ def _one_sided_fortnight(db, rules):
 
 
 def _since(days):
-    return (datetime.now(timezone.utc) - timedelta(days=days)).strftime("%Y-%m-%dT%H:%M:%S.000Z")
+    return (clock() - timedelta(days=days)).strftime("%Y-%m-%dT%H:%M:%S.000Z")
 
 
 # ---------- the Idea-to-Action Scoreboard ----------
 def scoreboard(db, cfg):
     sweep_stalled(db, cfg["progress"]["seed_stalled_days"])
-    pipeline = {status: 0 for status in ("seed", "active", "stalled", "shipped", "archived")}
+    pipeline = dict.fromkeys(("seed", "active", "stalled", "shipped", "archived"), 0)
     for row in db.execute("SELECT status, COUNT(*) AS n FROM thought_seeds WHERE deleted_at IS NULL "
                           "GROUP BY status").fetchall():
         pipeline[row["status"]] = row["n"]
@@ -210,7 +220,7 @@ def save_sample(db, at, wpm, pause_share, pitch_sd):
 
 def energy_baseline(db, cfg):
     e = cfg["energy"]
-    since = (datetime.now(timezone.utc) - timedelta(days=e["baseline_days"])).strftime("%Y-%m-%dT%H:%M:%S.000Z")
+    since = (clock() - timedelta(days=e["baseline_days"])).strftime("%Y-%m-%dT%H:%M:%S.000Z")
     rows = [dict(r) for r in db.execute("SELECT wpm, pause_share, pitch_sd FROM energy_samples "
                                         "WHERE at >= ? ORDER BY at DESC", (since,))]
     if len(rows) < e["min_samples"]:

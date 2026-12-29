@@ -1,19 +1,19 @@
 """The Boardroom of One: three silent critiques, then one answer (section 9.1).
 
 The three critics never reach the user. Each one returns a checked Critique (contracts.py);
-the synthesis sees them all and answers in JARVIS's own voice. Everything runs on the one
+the synthesis sees them all and answers in JINX's own voice. Everything runs on the one
 queue, at the user's priority, because the user is waiting.
 """
-import functools, json
+import functools
 from pathlib import Path
 
 import yaml
 
-from common.contracts import Critique, flat_schema
-from common.errors import Fault
+from jinx_contract import Critique, flat_schema
+from jinx_runtime.errors import Fault
 
 PERSONAS = ("architect", "skeptic", "lateral")
-TEMPERATURE = {"architect": 0.7, "skeptic": 0.7, "lateral": 0.9, "deadpool": 0.9, "jarvis": 0.7}  # 0.2 is for critiques
+TEMPERATURE = {"architect": 0.7, "skeptic": 0.7, "lateral": 0.9, "deadpool": 0.9, "jinx": 0.7}  # 0.2 is for critiques
 
 
 @functools.cache
@@ -29,6 +29,17 @@ def style_yaml():
 def critique_messages(name, text, memory_block):
     return [{"role": "system", "content": prompt("shared") + "\n\n" + memory_block},
             {"role": "system", "content": prompt(name)},
+            {"role": "user", "content": text}]
+
+
+MERGED = ("Answer as the three critics below, one after the other, in this order: architect, skeptic, lateral. "
+          "One or two sentences each, severity 1 to 5. The user never sees this; it feeds the final answer.")
+
+# What the fake in the tests answers when a schema asks for a CritiqueSet.
+def merged_messages(text, memory_block):
+    """All three critics in one call: one prefill of the rules and the memory instead of three."""
+    return [{"role": "system", "content": prompt("shared") + "\n\n" + memory_block},
+            {"role": "system", "content": MERGED + "\n\n" + "\n\n".join(prompt(n) for n in PERSONAS)},
             {"role": "user", "content": text}]
 
 

@@ -5,12 +5,12 @@ import httpx, pytest
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT / "services"), str(ROOT / "tests")]
-os.environ.update(JARVIS_CONFIG=str(ROOT / "config/jarvis.yaml"), QDRANT_KEY="test-key")
+os.environ.update(JINX_CONFIG=str(ROOT / "config/jinx.yaml"), QDRANT_KEY="test-key")
 
-from brain.api import create_app as brain_app                      # noqa: E402
-from fakes import FakeOllama, FakeQdrant, Server, fake_embed       # noqa: E402
-from memory.api import create_app as memory_app                    # noqa: E402
-from memory.vault import Vault, device_for                         # noqa: E402
+from brain.api import create_app as brain_app
+from fakes import FakeOllama, FakeQdrant, Server, fake_embed
+from memory.api import create_app as memory_app
+from memory.vault import Vault, device_for
 
 
 @pytest.fixture
@@ -46,7 +46,7 @@ def qdrant():
 class Stack:
     """The real memory and brain services, connected to a fake Ollama and a fake Qdrant."""
     def __init__(self, folder, ollama, qdrant):
-        self.ollama, self.qdrant = ollama, qdrant
+        self.ollama, self.qdrant, self.folder = ollama, qdrant, folder
         self.memory_app = memory_app(data=folder, qdrant_url=qdrant.url, embed=fake_embed)
         self.memory = Server(self.memory_app)
         self.brain_app = brain_app(ollama.url, self.memory.url)
@@ -69,6 +69,15 @@ class Stack:
                 r.read()
                 return r.status_code, r.json()["error"]
             return 200, [json.loads(line) for line in r.iter_lines()]
+
+    def stream_llm(self, **body):
+        """Returns (status, list of the lines of the streaming route)."""
+        body = {"messages": [{"role": "user", "content": "go"}], "priority": 2, **body}
+        with self.http.stream("POST", f"{self.brain.url}/internal/v1/llm/stream", json=body) as r:
+            if r.status_code != 200:
+                r.read()
+                return r.status_code, r.json()["error"]
+            return 200, [json.loads(line) for line in r.iter_lines() if line]
 
     def llm(self, **body):
         return self.http.post(f"{self.brain.url}/internal/v1/llm", json={

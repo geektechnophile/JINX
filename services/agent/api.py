@@ -3,8 +3,8 @@ import os
 
 from pydantic import BaseModel, Field
 
-from common.errors import Fault
-from common.service import make_app
+from jinx_runtime.errors import Fault
+from jinx_runtime.app import make_app
 from agent.jobs import Agent
 from agent.store import Events, Llama, Store
 
@@ -115,8 +115,7 @@ def create_app(store=None, llm=None, events=None, data_dir=None):
         from agent.dream_cycle import dream
         if agent.paused:
             raise Fault("E_BUSY", "Background work is paused.")
-        report = dream(store, llm, events, data_dir=agent.data_dir, speak=agent._speak)
-        return report
+        return dream(store, llm, events, data_dir=agent.data_dir, speak=agent._speak)
 
     @app.post("/internal/v1/check")
     def check(body: CheckIn):

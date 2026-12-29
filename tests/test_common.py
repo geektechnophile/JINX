@@ -1,14 +1,13 @@
 """The second wall (the network guard), the secret scan, the shared error format, and the command line."""
-import io, json, socket, subprocess, sys, time
+import json, time
 
 import httpx, pytest
 
-from common.contracts import flat_schema, quote_is_real
-from common.errors import CODES, Fault, fault_from
-from common.measure import report
-from common.netguard import Blocked
-from common.secretscan import scan
-from common.util import clip, tokens, uuid7
+from jinx_contract import flat_schema, quote_is_real
+from jinx_runtime.errors import CODES, Fault, fault_from
+from jinx_cli.measure import report
+from jinx_runtime.secretscan import scan
+from jinx_runtime.util import clip, tokens, uuid7
 
 
 # ---------- the secret scan ----------
@@ -22,7 +21,7 @@ def test_the_scan_finds_cloud_keys_and_banned_packages(tmp_path, monkeypatch):
     assert scan([str(tmp_path)], env={}) == [f"file {tmp_path / 'leak.txt'}"]
     assert scan([str(tmp_path / "nothing")], env={"OPENAI_API_KEY": "value", "HARMLESS": "x"}) == ["env OPENAI_API_KEY"]
     assert scan([str(tmp_path / "nothing")], env={"HOME_KEY": "sk-" + "z" * 30}) == ["env HOME_KEY"]
-    monkeypatch.setattr("common.secretscan.distributions",
+    monkeypatch.setattr("jinx_runtime.secretscan.distributions",
                         lambda: [type("D", (), {"metadata": {"Name": "openai"}})()])
     assert scan([], env={}) == ["package openai"]
 
@@ -30,7 +29,15 @@ def test_the_scan_finds_cloud_keys_and_banned_packages(tmp_path, monkeypatch):
 # ---------- errors and helpers ----------
 def test_every_error_has_its_place_and_keeps_its_words_out():
     fault = Fault("E_BUSY", "try again")
-    assert fault.status == 503 and fault.retry and fault.body() == {"error": {"code": "E_BUSY", "message": "try again", "retry": True}}
+    assert fault.status == 503 and fault.retry
+    # The body is an RFC 9457 problem document with the old shape kept inside it, so a client written
+    # before the change keeps reading `error`, and anything that speaks HTTP sees the standard members.
+    assert fault.body() == {"type": "about:blank", "title": "E_BUSY", "status": 503, "detail": "try again",
+                            "error": {"code": "E_BUSY", "message": "try again", "retry": True}}
+    assert fault.body(instance="/v1/x", request_id="abc")["instance"] == "/v1/x"
+    # A stream event calls the name of the event "type", so it is built by event(), never by a splat
+    # of the problem document: a splat would rename the event to "about:blank".
+    assert fault.event() == {"type": "error", "error": {"code": "E_BUSY", "message": "try again", "retry": True}}
     response = httpx.Response(422, json={"error": {"code": "E_VALIDATION", "message": "bad"}}, request=httpx.Request("GET", "http://memory/x"))
     assert fault_from(response).code == "E_VALIDATION"
     response = httpx.Response(500, text="oops", request=httpx.Request("GET", "http://memory/x"))
@@ -48,7 +55,7 @@ def test_tokens_clip_and_ids():
 
 
 def test_structured_schemas_and_quotes():
-    from common.contracts import SeedCard
+    from jinx_contract import SeedCard
     schema = flat_schema(SeedCard)
     assert "$ref" not in json.dumps(schema) and schema["properties"]["tags"]["maxItems"] == 3
     assert quote_is_real("the invoice app", "I said the invoice app today")
@@ -59,7 +66,7 @@ def test_structured_schemas_and_quotes():
 # ---------- the command line ----------
 @pytest.fixture
 def cli():
-    from common.client import Client
+    from jinx_cli.client import Client
     made = {"calls": [], "replies": []}
 
     def handler(request):

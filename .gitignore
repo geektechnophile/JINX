@@ -8,6 +8,9 @@ __pycache__/
 .venv/
 /google_drive/
 
+# Staged package trees and wheels (scripts/build_packages.py).
+/dist/
+
 # The React desktop UI installs and builds these.
 clients/desktop-ui/node_modules/
 clients/desktop-ui/dist/

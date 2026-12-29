@@ -1,17 +1,23 @@
 """Sprint 2: personas, the Boardroom of One, mood lines and the face channel."""
 import json
 
-import pytest
 
 from brain.expressions import MOODS, MoodStripper, face
 from brain.router import route
-from common.config import config
+from jinx_runtime.config import config
 
 CRITIQUE = {"point": "It will not scale past one shop.", "why": "Every shop has its own prices.", "severity": 4}
 
 
 def critique_json(**more):
     return json.dumps({**CRITIQUE, **more})
+
+
+def critique_set_json():
+    """All three critics in one reply, the shape the merged call asks for."""
+    return json.dumps({"critiques": [
+        {"who": "architect", **CRITIQUE}, {"who": "skeptic", **CRITIQUE, "point": "One file is enough.", "severity": 2},
+        {"who": "lateral", **CRITIQUE, "point": "Try both for a week.", "severity": 3}]})
 
 
 # ---------- routing (section 9.2) ----------
@@ -24,11 +30,11 @@ def test_a_named_persona_wins_over_everything():
     assert route("laptop", None, cfg, persona="architect").temperature == 0.7
 
 
-def test_the_watch_and_the_tired_user_stay_with_plain_jarvis():
+def test_the_watch_and_the_tired_user_stay_with_plain_jinx():
     cfg = config()
-    assert route("watch", None, cfg, text="Should I decide on the design?").persona == "jarvis"   # rule 2 beats 5
+    assert route("watch", None, cfg, text="Should I decide on the design?").persona == "jinx"   # rule 2 beats 5
     tired = route("laptop", "fatigued", cfg, text="Should I decide on the design?")
-    assert tired.persona == "jarvis" and tired.max_tokens == cfg["chat"]["max_answer_tokens"]["phone"]
+    assert tired.persona == "jinx" and tired.max_tokens == cfg["chat"]["max_answer_tokens"]["phone"]
 
 
 def test_a_decision_question_opens_the_boardroom():
@@ -61,14 +67,14 @@ def test_the_mood_line_is_believed_only_while_it_can_still_be_one():
 
 def test_every_mood_maps_to_a_face_and_personas_keep_their_geometry():
     for mood in MOODS:
-        expression, _ = face("jarvis", mood)
+        expression, _ = face("jinx", mood)
         assert expression.lips in ("rest", "smile", "smirk", "purse")
     assert face("skeptic")[0].eyes == "squint_asym" and face("skeptic")[1]["ear_tilt_deg"] == 8
     assert face("deadpool")[0].lips == "smirk" and face("deadpool")[0].eyes == "wink"
     assert face("deadpool")[1]["lip_range"] == 1.3 and face("lateral")[1]["blink_rate"] == 18
-    assert face("jarvis", None, "locked")[0].eyes == "closed"
-    assert face("jarvis", None, "thinking")[0].eyes == "narrowed"
-    assert face("jarvis", None, "speaking")[0].lips == "speak"
+    assert face("jinx", None, "locked")[0].eyes == "closed"
+    assert face("jinx", None, "thinking")[0].eyes == "narrowed"
+    assert face("jinx", None, "speaking")[0].lips == "speak"
 
 
 # ---------- chat with personas ----------
@@ -79,29 +85,47 @@ def test_a_named_persona_answers_in_character_and_gets_its_face(stack):
     assert status == 200 and lines[0]["persona"] == "deadpool"
     assert kinds[0] == "start" and kinds[1] == "mood" and kinds[-1] == "end" and set(kinds[2:-1]) == {"text"}
     end = lines[-1]
-    assert end["response"]["persona"] == "deadpool" and "eye_roll" == end["style"]["mood"]
+    assert end["response"]["persona"] == "deadpool" and end["style"]["mood"] == "eye_roll"
     assert end["response"]["expression_state"]["eyes"] == "eye_roll" and end["style"]["lip_range"] == 1.3
     system = stack.ollama.prompts[-1]["messages"][0]["content"] + stack.ollama.prompts[-1]["messages"][-2]["content"]
     assert "Deadpool" in system and "fourth wall" in system
     assert stack.ollama.prompts[-1]["options"]["temperature"] == 0.9
 
 
-def test_the_boardroom_answers_after_three_silent_critiques(stack):
-    stack.ollama.replies = [critique_json(), critique_json(point="One file is enough.", severity=2),
-                            critique_json(point="Try both for a week.", severity=3),
-                            "mood: thoughtful\nStart with one screen and SQLite. Ship it by January. Which shop will pilot it?"]
+def test_the_boardroom_asks_all_three_critics_in_one_call(stack):
+    """One prefill instead of three: the three judgments, then the answer, is two calls per turn."""
+    stack.ollama.replies = [
+        critique_set_json(),
+        "mood: thoughtful\nStart with one screen and SQLite. Ship it by January. Which shop will pilot it?"]
     status, lines = stack.chat("Should I build accounts and sharing into the invoice app?")
     kinds = [l["type"] for l in lines]
-    assert status == 200 and lines[0]["lane"] == "boardroom" and lines[0]["persona"] == "jarvis"
+    assert status == 200 and lines[0]["lane"] == "boardroom" and lines[0]["persona"] == "jinx"
     assert kinds[0] == "start" and kinds[1] == "mood" and kinds[-1] == "end" and set(kinds[2:-1]) == {"text"}
-    prompts = stack.ollama.prompts[-4:]
-    assert len(prompts) == 4                                   # three critiques, then one answer
-    for name, p in zip(("Architect", "Skeptic", "Lateral"), prompts[:3]):
-        assert name in json.dumps(p["messages"]) and p["options"]["temperature"] == 0.2 and "format" in p
-    synthesis = json.dumps(prompts[3]["messages"])
+    prompts = stack.ollama.prompts[-2:]
+    assert len(prompts) == 2                                   # one call for the critics, one for the answer
+    asked = json.dumps(prompts[0]["messages"])
+    for name in ("Architect", "Skeptic", "Lateral"):
+        assert name in asked
+    assert prompts[0]["options"]["temperature"] == 0.2 and "format" in prompts[0]
+    assert "critiques" in json.dumps(prompts[0]["format"])
+    synthesis = json.dumps(prompts[1]["messages"])
     assert "Private critiques" in synthesis and "One file is enough." in synthesis
     assert "Do not mention the critics" in synthesis
     assert lines[-1]["response"]["text"].startswith("Start with one screen")
+
+
+def test_a_model_that_cannot_answer_in_that_shape_still_gets_three_critiques(stack):
+    """The merged call is an optimisation, never a requirement: the old path is the fallback."""
+    stack.ollama.replies = ["not json", critique_json(), critique_json(point="One file is enough.", severity=2),
+                            critique_json(point="Try both for a week.", severity=3),
+                            "Start with one screen and SQLite."]
+    status, lines = stack.chat("Should I build accounts and sharing into the invoice app?")
+    assert status == 200 and lines[-1]["type"] == "end"
+    prompts = stack.ollama.prompts[-4:]
+    assert len(prompts) == 4                                   # one failed merged try, three critics, one answer
+    for name, p_ in zip(("Architect", "Skeptic", "Lateral"), prompts[:3], strict=False):
+        assert name in json.dumps(p_["messages"]) and p_["options"]["temperature"] == 0.2
+    assert "One file is enough." in json.dumps(prompts[3]["messages"])
 
 
 def test_a_broken_critique_is_retried_with_the_problem_and_then_fails(stack):
