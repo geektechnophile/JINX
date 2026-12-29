@@ -194,6 +194,14 @@ def test_voice_chunk_becomes_wav_with_visemes():
     assert len(wav) == 44 + 320                                          # header + 160 s16 samples
 
 
+def test_the_health_probe_answers_on_the_router_port():
+    """common/health asks http://127.0.0.1:<HEALTH_PORT>/healthz. Without this route the avatar
+    container can never be healthy, whatever it is doing."""
+    resp = asyncio.run(ar.healthz(None))
+    assert json.loads(resp.body)["ok"] is True
+    assert "/healthz" in {getattr(r, "path", "") for r in ar.app.routes}
+
+
 def test_audio_is_served_with_cors():
     ar.router.audio["x"] = b"RIFFdata"
     req = type("R", (), {"path_params": {"id": "x"}})()

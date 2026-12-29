@@ -109,7 +109,7 @@ services:
   avatar:
     <<: *app
     command: ["python", "-m", "avatar_router"]
-    environment: *env
+    environment: {<<: *env, HEALTH_PORT: "8765"}   # the router listens here, not on 8000
     networks: [core, edge]                # edge: core is sealed and publishes nothing
     ports: ["8765:8765"]                # ws://<laptop>:8765/avatar for the desktop UI, phone and watch
     depends_on: [brain]

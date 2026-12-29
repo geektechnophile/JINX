@@ -387,10 +387,16 @@ async def get_audio(request: Request):
                     headers={"Access-Control-Allow-Origin": "*"})
 
 
+async def healthz(_: Request):
+    """The container healthcheck (common.health, with HEALTH_PORT=8765): the router is listening."""
+    return JSONResponse({"ok": True, "sessions": len(router.sessions)})
+
+
 app = Starlette(routes=[
     WebSocketRoute("/avatar", avatar_ws),
     Route("/internal/v1/avatar/event", post_event, methods=["POST"]),
     Route("/internal/v1/avatar/state", get_state, methods=["GET"]),
+    Route("/healthz", healthz, methods=["GET"]),
     Route("/audio/{id}.wav", get_audio, methods=["GET"]),
 ])
 

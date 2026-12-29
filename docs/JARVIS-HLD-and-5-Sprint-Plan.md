@@ -937,8 +937,11 @@ cd clients/desktop-ui && npm ci && npm run build && npm run electron
 
 If the window still does not open, run `wsl --update` in Windows (WSLg is part of current WSL). The `npm audit` warnings are in development dependencies only and do not reach the app. `libasound2` is a virtual package on Ubuntu 24.04 and would make one combined `apt install` refuse the whole list, which is why it is installed separately with a fallback; the `t64` names of the other libraries are picked by `apt` by itself.
 
-The desktop app is the **Jarvis Avatar UI v2** (rigged Jinx, section 16b). It can also run in the browser: `npm run preview`
-and open `http://localhost:4173` (`/` desktop/phone, `/?view=watch`, `/devices.html`, `/?dev` rig diagnostics). With
+The desktop app is the **Jarvis Avatar UI v2** (rigged Jinx, section 16b). It can also run in the browser: `npm run dev`
+for `http://localhost:5173`, or `npm run preview` for the built files on `http://localhost:4173` (`/` desktop/phone,
+`/?view=watch`, `/devices.html`, `/?dev` rig diagnostics, `/?flat` the version without 3D). In a browser the UI is served by
+Vite and speaks to the avatar service at `ws://127.0.0.1:8765/avatar`; the gateway on `127.0.0.1:8400` is **not** for
+browsers — it answers `403` to any page whose `Origin` is not `app://jarvis`, which is the Electron app. With
 `docker compose up -d` the UI talks to the avatar service at `ws://127.0.0.1:8765/avatar` and the brain answers through it —
 no hardcoded replies. After every `git pull`, rebuild the app image so the avatar service runs the new code:
 `docker build --target app -t jarvis/app:2.0.0 services` (section 16b).
