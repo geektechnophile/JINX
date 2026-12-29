@@ -13,7 +13,7 @@ from jinx_contract import Device, Domain, EnergyState, M
 from jinx_runtime.errors import Fault
 from jinx_runtime.app import make_app
 from jinx_runtime.util import tokens
-from memory import backup, progress_engine, store
+from memory import backup, context as c_context, progress_engine, store
 from memory import index as c_index
 import memory.agent_store as agent_store
 from memory.agent_store import iso
@@ -135,6 +135,7 @@ def create_app(data="/data", models="/models", qdrant_url=None, embed=None):
     index = Index(vault, embed, model["name"], model["dim"], qdrant_url or os.environ.get("QDRANT_URL", "http://qdrant:6333"),
                   os.environ.get("QDRANT_KEY", ""))
     search = Search(vault, index, embed, cfg["search"])
+    compiled = c_context.ContextCache()                 # the standing half of each session's prompt
     stopping = threading.Event()
 
     @contextlib.asynccontextmanager
@@ -355,18 +356,25 @@ def create_app(data="/data", models="/models", qdrant_url=None, embed=None):
         """Starts one turn: checks the token, saves the message, and returns what the answer needs."""
         with vault.tx() as db:
             device_for(db, body.token)
+        with vault.tx() as db:
+            version = c_context.write_version(db)
         recent = search.recent(body.session_id, body.budget["recent"]) if body.session_id else []
         with vault.tx() as db:                                        # saved first, so it survives if the model fails
             session_id, message_id = store.add_message(db, "user", body.text, body.session_id, body.device,
                                                        energy_state=body.energy_state and body.energy_state.model_dump())
         index.mark("messages", message_id)
-        principles, complete = search.find(body.text, ("principles",), max_tokens=body.budget["principles"])
+        # The principles of a session are compiled once per memory version: a conversation that changes
+        # nothing about the memory reuses the same list, byte for byte.
+        principles, reused = compiled.compiled(
+            "principles", version, lambda: search.standing_principles(body.budget["principles"]))
+        complete = principles[1]
+        principles = principles[0]
         memory, complete2 = search.find(body.text, MEMORY, cfg["search"]["keep"], body.budget["memory"],
                                         skip={message_id, *(m["id"] for m in recent)})
         with vault.tx() as db:
             circle = store.circular_ideas(db, cfg["triggers"]["circular_days"])
         return {"session_id": session_id, "message_id": message_id, "recent": recent, "principles": principles,
-                "memory": memory, "complete": complete and complete2,
+                "memory": memory, "complete": complete and complete2, "version": version, "compiled": reused,
                 "circular": sorted({i["id"] for i in memory} & circle)}
 
     @app.post("/internal/v1/messages")

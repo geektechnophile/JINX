@@ -47,6 +47,31 @@ class Search:
                     WHERE search_fts MATCH ? AND entity IN ({','.join('?' * len(entities))}) ORDER BY rank LIMIT ?""",
                 (query, *entities, limit))]
 
+    def standing_principles(self, max_tokens=None):
+        """The principles in force, newest version of each, in a stable order. (items, complete).
+
+        The rules of the house do not depend on what this message is about: searching them by meaning
+        every turn cost a vector query and gave a different answer for the same words. This is the
+        whole set, deterministically ordered, trimmed to fit — and the caller caches it by version.
+        """
+        with self.vault.tx() as db:
+            rows = [dict(r) for r in db.execute(
+                """SELECT p.id, p.kind, p.domain, v.statement AS text, v.valid_from AS at,
+                          v.version AS version, v.rationale AS why
+                     FROM principles p
+                     JOIN principle_versions v ON v.principle_id = p.id AND v.version = p.current_version
+                    ORDER BY p.kind, v.valid_from, p.id""")]
+        kept, used = [], 0
+        for row in rows:
+            cost = tokens(f"{row['text']} {row.get('why') or ''}") + 12
+            if max_tokens and used + cost > max_tokens:
+                continue                                   # a long principle does not crowd out the rest
+            kept.append({"entity": "principles", "id": row["id"], "kind": row["kind"],
+                         "domain": row["domain"], "at": row["at"], "text": row["text"],
+                         "score": float(row["version"] or 1)})
+            used += cost
+        return kept, True
+
     def find(self, text, entities=(*MEMORY, "principles"), limit=8, max_tokens=None, domain=None, skip=(), vector=None):
         """Returns (items, complete). complete is False when Qdrant is down and only words were searched."""
         words, s = content_words(text), self.set
