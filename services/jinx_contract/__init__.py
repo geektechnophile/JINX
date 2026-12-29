@@ -56,6 +56,14 @@ class Critique(M):                               # one silent Boardroom member
     severity: int = Field(ge=1, le=5)
 
 
+class NamedCritique(Critique):                   # one critic, named, so all three fit in one call
+    who: Literal["architect", "skeptic", "lateral"]
+
+
+class CritiqueSet(M):                            # the Boardroom in one prefill instead of three
+    critiques: list[NamedCritique] = Field(min_length=3, max_length=3)
+
+
 class ToolChoice(M):                             # PLAN, first call: pick the tool
     reason: str = Field(max_length=300)
     tool: str                                    # enum is filled in at runtime from the allowed tools

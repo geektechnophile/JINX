@@ -343,11 +343,25 @@ def create_app(ollama_url=None, memory_url=None):
         return StreamingResponse(stream(), media_type="application/x-ndjson")
 
     async def _debate(queue, plan, text, context):
-        """Three silent critiques, checked and retried once (sections 9.1 and 9.4)."""
+        """Three silent critiques (sections 9.1 and 9.4), asked for in one call when they can be.
+
+        One call means one prefill of the rules, the persona and the memory instead of three: on an
+        8 GB card that is the difference between a boardroom turn and a coffee break. If the model
+        will not answer in the shape, the old three-call path runs, so the answer cannot get worse.
+        """
         from brain.router import _memory
+        memory_block = _memory(context)
+        try:
+            merged = await queue.run(Call(boardroom.merged_messages(text, memory_block), 0, temperature=0.2,
+                                          max_tokens=560, seconds=60,
+                                          format=boardroom.format_for(c.CritiqueSet)))
+            found = c.CritiqueSet.model_validate_json(merged.text).critiques
+            return [(n.who, {"point": n.point, "why": n.why, "severity": n.severity}) for n in found]
+        except Exception as e:                        # noqa: BLE001 - any failure means "ask one by one"
+            log.warning("boardroom: one call did not work (%s), asking the critics one by one", type(e).__name__)
         done = []
         for name in boardroom.PERSONAS:
-            call = Call(boardroom.critique_messages(name, text, _memory(context)), 0, temperature=0.2, max_tokens=220,
+            call = Call(boardroom.critique_messages(name, text, memory_block), 0, temperature=0.2, max_tokens=220,
                         seconds=40, format=boardroom.format_for(c.Critique))
             done.append((name, await checked(call, c.Critique, name)))
         return done

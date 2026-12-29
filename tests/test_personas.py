@@ -14,6 +14,13 @@ def critique_json(**more):
     return json.dumps({**CRITIQUE, **more})
 
 
+def critique_set_json():
+    """All three critics in one reply, the shape the merged call asks for."""
+    return json.dumps({"critiques": [
+        {"who": "architect", **CRITIQUE}, {"who": "skeptic", **CRITIQUE, "point": "One file is enough.", "severity": 2},
+        {"who": "lateral", **CRITIQUE, "point": "Try both for a week.", "severity": 3}]})
+
+
 # ---------- routing (section 9.2) ----------
 def test_a_named_persona_wins_over_everything():
     cfg = config()
@@ -86,22 +93,40 @@ def test_a_named_persona_answers_in_character_and_gets_its_face(stack):
     assert stack.ollama.prompts[-1]["options"]["temperature"] == 0.9
 
 
-def test_the_boardroom_answers_after_three_silent_critiques(stack):
-    stack.ollama.replies = [critique_json(), critique_json(point="One file is enough.", severity=2),
-                            critique_json(point="Try both for a week.", severity=3),
-                            "mood: thoughtful\nStart with one screen and SQLite. Ship it by January. Which shop will pilot it?"]
+def test_the_boardroom_asks_all_three_critics_in_one_call(stack):
+    """One prefill instead of three: the three judgments, then the answer, is two calls per turn."""
+    stack.ollama.replies = [
+        critique_set_json(),
+        "mood: thoughtful\nStart with one screen and SQLite. Ship it by January. Which shop will pilot it?"]
     status, lines = stack.chat("Should I build accounts and sharing into the invoice app?")
     kinds = [l["type"] for l in lines]
     assert status == 200 and lines[0]["lane"] == "boardroom" and lines[0]["persona"] == "jinx"
     assert kinds[0] == "start" and kinds[1] == "mood" and kinds[-1] == "end" and set(kinds[2:-1]) == {"text"}
-    prompts = stack.ollama.prompts[-4:]
-    assert len(prompts) == 4                                   # three critiques, then one answer
-    for name, p in zip(("Architect", "Skeptic", "Lateral"), prompts[:3]):
-        assert name in json.dumps(p["messages"]) and p["options"]["temperature"] == 0.2 and "format" in p
-    synthesis = json.dumps(prompts[3]["messages"])
+    prompts = stack.ollama.prompts[-2:]
+    assert len(prompts) == 2                                   # one call for the critics, one for the answer
+    asked = json.dumps(prompts[0]["messages"])
+    for name in ("Architect", "Skeptic", "Lateral"):
+        assert name in asked
+    assert prompts[0]["options"]["temperature"] == 0.2 and "format" in prompts[0]
+    assert "critiques" in json.dumps(prompts[0]["format"])
+    synthesis = json.dumps(prompts[1]["messages"])
     assert "Private critiques" in synthesis and "One file is enough." in synthesis
     assert "Do not mention the critics" in synthesis
     assert lines[-1]["response"]["text"].startswith("Start with one screen")
+
+
+def test_a_model_that_cannot_answer_in_that_shape_still_gets_three_critiques(stack):
+    """The merged call is an optimisation, never a requirement: the old path is the fallback."""
+    stack.ollama.replies = ["not json", critique_json(), critique_json(point="One file is enough.", severity=2),
+                            critique_json(point="Try both for a week.", severity=3),
+                            "Start with one screen and SQLite."]
+    status, lines = stack.chat("Should I build accounts and sharing into the invoice app?")
+    assert status == 200 and lines[-1]["type"] == "end"
+    prompts = stack.ollama.prompts[-4:]
+    assert len(prompts) == 4                                   # one failed merged try, three critics, one answer
+    for name, p_ in zip(("Architect", "Skeptic", "Lateral"), prompts[:3]):
+        assert name in json.dumps(p_["messages"]) and p_["options"]["temperature"] == 0.2
+    assert "One file is enough." in json.dumps(prompts[3]["messages"])
 
 
 def test_a_broken_critique_is_retried_with_the_problem_and_then_fails(stack):

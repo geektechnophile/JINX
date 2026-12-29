@@ -107,6 +107,12 @@ def contract_reply(body):
     props = set((body.get("format") or {}).get("properties", {}))
     text = next((m["content"] for m in reversed(body.get("messages", [])) if m["role"] == "user"), "")
     text = _re.sub(r"</?note>", "", text).strip()
+    if "critiques" in props:
+        return _json.dumps({"critiques": [
+            {"who": "architect", "point": "Split the invoice app into two screens.", "why": "one screen grows",
+             "severity": 3},
+            {"who": "skeptic", "point": "One file is enough.", "why": "no users yet", "severity": 2},
+            {"who": "lateral", "point": "Try both for a week.", "why": "cheap experiment", "severity": 3}]})
     if "items" in props:
         return extraction_reply(body["messages"])
     if "expected" in props:

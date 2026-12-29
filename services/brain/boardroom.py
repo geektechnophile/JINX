@@ -32,6 +32,17 @@ def critique_messages(name, text, memory_block):
             {"role": "user", "content": text}]
 
 
+MERGED = ("Answer as the three critics below, one after the other, in this order: architect, skeptic, lateral. "
+          "One or two sentences each, severity 1 to 5. The user never sees this; it feeds the final answer.")
+
+# What the fake in the tests answers when a schema asks for a CritiqueSet.
+def merged_messages(text, memory_block):
+    """All three critics in one call: one prefill of the rules and the memory instead of three."""
+    return [{"role": "system", "content": prompt("shared") + "\n\n" + memory_block},
+            {"role": "system", "content": MERGED + "\n\n" + "\n\n".join(prompt(n) for n in PERSONAS)},
+            {"role": "user", "content": text}]
+
+
 def synthesis_critiques(critiques):
     """The three judgments, as one block for the final answer."""
     lines = []
