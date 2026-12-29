@@ -916,7 +916,7 @@ cd ~ && git clone -b arena/7a7b18b9-rasm-ai https://github.com/geektechnophile/r
 ```
 
 2. Run `scripts/setup_idempotent.sh` (with `chmod +x scripts/*.sh` first). It checks what exists before each step, then:
-   * creates the folders, `.env` with a random `QDRANT_KEY`, and the certificate for phone sync;
+   * creates the folders (including `data/sync`, and it takes back any folder Docker made as root before setup ran), `.env` with a random `QDRANT_KEY`, and the certificate for phone sync;
    * downloads the images by name (Compose cannot, because `pull_policy: never` is set) and builds `jarvis/app:2.0.0` from `services/`, with every Python package pinned by version and SHA-256;
    * pulls the LLMs with a throw-away Ollama on its own `setup` network — the normal Ollama container is sealed and cannot download anything — creates the `qwen3.5-text:9b` and `qwen3.5-text:4b` models from the same weights without the image part, and checks every file against `models.lock`. Weights an Ollama already had on this laptop are copied instead of downloaded;
    * downloads the embedding model (and later the speech models) and checks each one against `models.lock`.

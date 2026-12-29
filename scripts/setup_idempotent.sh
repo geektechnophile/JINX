@@ -45,8 +45,18 @@ ram=$(awk '/MemTotal/ {print int($2 / 1048576 + 0.5)}' /proc/meminfo)
 # such a folder leaves the sync unable to write its database ("unable to open database file").
 mkdir -p data/{agent,backups,blobs,certs,cli,sync,workspace} models
 for folder in data data/agent data/sync; do          # the folders a service writes into must be yours
-  [ -w "$folder" ] ||
-    die "$folder is not writable by $(id -un). Docker made it as root before setup ran. Fix: sudo chown -R $(id -u):$(id -g) $folder, then run setup again."
+  if [ ! -w "$folder" ]; then
+    # Root inside a container can hand such a folder back without sudo. The image may not exist yet.
+    if docker image inspect "$APP" >/dev/null 2>&1; then
+      docker run --rm --pull never --user 0 -v "$PWD/$folder:/fix" "$APP" \
+        chown -R "$(id -u):$(id -g)" /fix >/dev/null 2>&1 || true
+    fi
+    if [ -w "$folder" ]; then
+      new "$folder is yours again (Docker had made it as root)"
+    else
+      die "$folder is not writable by $(id -un). Docker made it as root before setup ran. Fix: sudo chown -R $(id -u):$(id -g) $folder, then run setup again."
+    fi
+  fi
 done
 chmod 700 data
 if [ ! -f .env ]; then

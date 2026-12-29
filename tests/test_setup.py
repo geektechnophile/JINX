@@ -21,9 +21,13 @@ def test_setup_makes_every_data_folder_a_service_writes_into():
     assert mounted - folders == set(), f"setup does not create {sorted(mounted - folders)}"
 
 
-def test_setup_checks_that_its_folders_are_writable_before_it_goes_on():
+def test_setup_takes_back_a_folder_docker_made_as_root():
+    """A machine that ran compose before setup already has a root-owned data/sync. Setup repairs it
+    (root inside a container may chown it), and only then stops with the sudo command if that failed."""
     setup = (ROOT / "scripts" / "setup_idempotent.sh").read_text()
     for folder in ("data", "data/agent", "data/sync"):
         assert folder in setup
-    assert re.search(r"\[ -w \"\$folder\" \] \|\|\s*\n?\s*die", setup), \
-        "setup must stop, with the chown command, when a mounted folder is not the user's"
+    assert '--user 0' in setup and "chown -R" in setup, \
+        "setup must hand a root-owned data folder back to the user without sudo"
+    assert re.search(r"if \[ ! -w \"\$folder\" \]", setup) and "is not writable by" in setup, \
+        "setup must check writability, then say what to do when the repair did not work"
