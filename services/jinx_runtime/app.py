@@ -9,12 +9,17 @@ log = logging.getLogger("jinx")
 def run(target):
     """target is "module:function". Used by every `python -m <service>`."""
     install_network_guard()                       # before any other import, so nothing slips past it
-    from jinx_runtime import modules, secretscan
+    from jinx_runtime import config, modules, secretscan, settings
     if hits := secretscan.scan(["/app", "/config"]):
         sys.exit("Refusing to start. FOUND: " + ", ".join(hits))
     # The manifests are the shape of the stack: a provider that is missing is a message here,
     # at startup, not a 500 in the middle of an answer.
     if problems := modules.check():
+        sys.exit("Refusing to start:\n  " + "\n  ".join(problems))
+    # The environment and the config file are checked before anything listens. Every problem is
+    # printed at once, in the words of the file that has to change, and the exit code is 1, so
+    # compose restarts it instead of leaving a half-configured service answering questions.
+    if problems := [f"env: {p}" for p in settings.problems()] + [f"config: {p}" for p in config.problems()]:
         sys.exit("Refusing to start:\n  " + "\n  ".join(problems))
     import uvicorn
     logging.basicConfig(level="INFO", format="%(levelname)s %(message)s")
