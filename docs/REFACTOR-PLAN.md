@@ -35,7 +35,7 @@ Status legend: `[x]` done and pushed, `[~]` partly done (the row says what is le
 | B10 | Bounded audio clips, freed on the UI's `playback` command and on expiry | flat RSS instead of growth for the container's whole life | S | `[x]` |
 | B11 | Compiled memory context per session, invalidated by a write version | one fewer round trip per turn, deterministic prompts | M | `[x]` `memory.context`: the principles in force are the same every turn, so they are now read as one deterministically ordered set (`search.standing_principles`) and compiled once per *memory version* — the highest `ops` revision that is not a chat message. A conversation that changes nothing reuses the block byte for byte (so Ollama's cached prefill hits); saving an idea or a principle bumps the version and it is compiled again. The search for this message's own words is deliberately not cached |
 | B12 | Embedding cache by chunk hash | a re-index stops re-embedding the corpus | S | `[ ]` |
-| B13 | Qdrant scalar int8, `always_ram: true` | 4× less vector RAM | S | `[ ]` |
+| B13 | Qdrant scalar int8, `always_ram: true` | 4× less vector RAM | S | `[x]` every collection is created with `quantization_config.scalar {int8, always_ram}`, and a collection that predates it is upgraded in place with one PATCH at startup (`_quantize`, never fatal). `search.quantize: off` turns it back off |
 | B14 | TTS cache keyed by (voice, text hash) | repeats ~300 ms → ~5 ms | S | `[ ]` | `[x]` `SpeechCache` in the avatar: same sentence + same voice = no round trip, bounded at 32 phrases |
 | B15 | SQLite WAL, `synchronous=NORMAL`, `busy_timeout`, one writer per database | fewer stalls, no `database is locked` | S | `[ ]` | `[x]` `synchronous=NORMAL` and `busy_timeout=5000` on the open database (SQLite cannot take them before the key proves the file) |
 
@@ -76,10 +76,10 @@ The rule that keeps D honest: a package in `packages/` may not import from `serv
 | 4 | A6, A7, A8, C6, C7, D1–D6 | protects everything above from regressing |
 
 Progress: wave 0 and wave 1 complete except A4/A5 (providers and Protocols). From wave 2, B1–B3,
-B5–B12, B14 and B15 are in; B13 remains. From wave 3, C2, C3, C4
+Wave 2 is complete: B1–B15 are all in. From wave 3, C2, C3, C4
 Wave 3 is complete: C1–C8 are in. Wave 4 is untouched apart from A6 being re-scoped (see its row).
 
-Every landed change is proven by a test in the suite: 234 pass, 9 fail for reasons of this
+Every landed change is proven by a test in the suite: 236 pass, 9 fail for reasons of this
 sandbox (no espeak-ng, two `MemoryError` cases) exactly as before the refactor started.
 
 B7 keeps the wire protocol at v1: the brain grew an *internal* route (`/internal/v1/llm/stream`),

@@ -41,6 +41,7 @@ chat:
   watch_max_chars: 120
 
 search:
+  quantize: int8                    # the index keeps int8 scalars in RAM: 4x less memory, "off" disables it
   candidates: 20                    # taken from each of the two searches: by meaning and by words
   keep: 8                           # best results that go into the prompt
   min_similarity: 0.45              # in a test, right answers scored 0.47 to 0.8, but unrelated text got up to 0.59 too

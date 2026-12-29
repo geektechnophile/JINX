@@ -231,3 +231,26 @@ def test_the_memory_runs_on_the_fake_embedder(tmp_path, qdrant, monkeypatch):
         assert app.state.index.embed.model_name == "fake-embedder"
     finally:
         server.stop()
+
+
+def test_the_vectors_are_quantized_and_the_scalars_stay_in_ram(stack):
+    """B13: 4x less vector memory. The collection says so, and an older one is upgraded in place."""
+    for name in ("ideas", "principles", "sessions"):
+        config = stack.qdrant.data[name]["quantization_config"]
+        assert config and config["scalar"]["type"] == "int8" and config["scalar"]["always_ram"] is True
+    assert stack.qdrant.data["ideas"]["vectors"]["distance"] == "Cosine"
+
+    stack.qdrant.data["ideas"]["quantization_config"] = None        # as if it were created before
+    stack.memory_app.state.index._quantize("ideas")
+    assert stack.qdrant.data["ideas"]["quantization_config"]["scalar"]["always_ram"] is True
+
+
+def test_the_quantization_knob_is_in_the_config_and_can_be_turned_off(stack):
+    from jinx_runtime.config import config
+    assert str(config()["search"].get("quantize", "int8")) in ("int8", "off")
+    from fakes import fake_embed
+    from memory.index import Index
+    quiet = Index(stack.memory_app.state.vault, fake_embed, "bge-small-en-v1.5", 384, stack.qdrant.url, "test-key",
+                  quantize=False)
+    assert quiet.quantize is False
+    quiet._quantize("ideas")                       # a no-op, and it does not raise

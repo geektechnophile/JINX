@@ -133,7 +133,7 @@ def create_app(data="/data", models="/models", qdrant_url=None, embed=None):
     chosen = embed or _provider(cfg, "embedder") or Embedder(f"{models}/{model['name']}", model["max_tokens"])
     embed = c_index.CachedEmbedder(chosen)
     index = Index(vault, embed, model["name"], model["dim"], qdrant_url or os.environ.get("QDRANT_URL", "http://qdrant:6333"),
-                  os.environ.get("QDRANT_KEY", ""))
+                  os.environ.get("QDRANT_KEY", ""), quantize=str(cfg["search"].get("quantize", "int8")) != "off")
     search = Search(vault, index, embed, cfg["search"])
     compiled = c_context.ContextCache()                 # the standing half of each session's prompt
     stopping = threading.Event()

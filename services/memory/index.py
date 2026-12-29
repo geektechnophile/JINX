@@ -83,9 +83,15 @@ class CachedEmbedder:
         return [fresh[key] if key in fresh else held[key] for key in keys]
 
 
+QUANTIZATION = {"scalar": {"type": "int8", "quantile": 0.99, "always_ram": True}}
+
+
 class Index:
-    def __init__(self, vault, embed, model_name, dim, url, api_key):
+    def __init__(self, vault, embed, model_name, dim, url, api_key, quantize=True):
         self.vault, self.embed, self.model_name, self.dim = vault, embed, model_name, dim
+        # int8 scalars, kept in RAM: 4x less vector memory for a fraction of a per-cent of recall, and
+        # the full vectors stay on disk, so a re-rank is still possible (B13).
+        self.quantize = quantize
         self.http = httpx.Client(base_url=url, headers={"api-key": api_key}, timeout=10, trust_env=False)
         self.dirty, self.ready, self.checked_at, self.down_until = set(), False, None, 0
         self.lock, self.wake, self.stopping = threading.Lock(), threading.Event(), False
@@ -100,13 +106,26 @@ class Index:
         for name in COLLECTION.values():
             r = self.http.get(f"/collections/{name}")
             if r.status_code == 200 and r.json()["result"]["config"]["params"]["vectors"]["size"] == self.dim:
+                self._quantize(name)                                    # an older collection gets it too
                 continue
             if r.status_code == 200:
                 self._call("DELETE", f"/collections/{name}")            # another embedding model: start again
             elif r.status_code != 404:
                 r.raise_for_status()
-            self._call("PUT", f"/collections/{name}", vectors={"size": self.dim, "distance": "Cosine"})
+            body = {"vectors": {"size": self.dim, "distance": "Cosine"}}
+            if self.quantize:
+                body["quantization_config"] = QUANTIZATION
+            self._call("PUT", f"/collections/{name}", **body)
         self.ready = True
+
+    def _quantize(self, name):
+        """Turns quantization on for a collection that predates it. Idempotent, and never fatal."""
+        if not self.quantize:
+            return
+        try:
+            self._call("PATCH", f"/collections/{name}", quantization_config=QUANTIZATION)
+        except (httpx.HTTPError, KeyError) as e:      # an old Qdrant, or a fake: the index still works
+            log.warning("index: %s keeps its float vectors (%s)", name, type(e).__name__)
 
     def _stored_ids(self, name):
         found, offset = set(), None

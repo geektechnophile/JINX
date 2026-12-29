@@ -38,7 +38,8 @@ def fake_embed(texts, dim=384):
 class FakeQdrant:
     def __init__(self, key=""):
         self.key, self.data, self.down, self.calls = key, {}, False, []
-        self.app = Starlette(routes=[Route("/{path:path}", self.handle, methods=["GET", "PUT", "POST", "DELETE"])])
+        self.app = Starlette(routes=[Route("/{path:path}", self.handle,
+                                          methods=["GET", "PUT", "POST", "DELETE", "PATCH"])])
 
     async def handle(self, request):
         body = await request.json() if await request.body() else {}
@@ -50,7 +51,11 @@ class FakeQdrant:
             return JSONResponse({"status": {"error": "Unauthorized"}}, 401)
         name, rest, points = path[1], "/".join(path[2:]), self.data.get(path[1], {}).get("points")
         if request.method == "PUT" and not rest:
-            self.data[name] = {"vectors": body["vectors"], "points": {}}
+            self.data[name] = {"vectors": body["vectors"], "points": {},
+                               "quantization_config": body.get("quantization_config")}
+            return self.ok(True)
+        if request.method == "PATCH" and not rest:
+            self.data[name]["quantization_config"] = body.get("quantization_config")
             return self.ok(True)
         if points is None:
             return JSONResponse({"status": {"error": f"Not found: Collection `{name}` doesn't exist!"}}, 404)
