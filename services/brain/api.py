@@ -125,6 +125,13 @@ def create_app(ollama_url=None, memory_url=None):
             raise fault_from(r)
         return r.json()
 
+    async def report(fields):
+        """Best effort, numbers only: telemetry must never slow down or fail an answer."""
+        try:
+            await memory.post("/internal/v1/metrics", json={"kind": "turn", **fields}, timeout=2)
+        except Exception:
+            pass
+
     async def checked(call, model, who, spent=None):
         """One structured reply, checked against its class, with one retry that carries the problem."""
         problem = ""
@@ -274,10 +281,13 @@ def create_app(ollama_url=None, memory_url=None):
                     source_ids=[i["id"] for i in context["principles"] + context["memory"]])
                 stats = asdict(result)
                 del stats["text"]
+                turn = {"prompt_tokens_estimated": sum(tokens(m["content"]) + 5 for m in call.messages),
+                        "search_ms": round((searched - started) * 1000), "first_word_ms": round((first_word[0] - started) * 1000),
+                        "memory_complete": context["complete"], "model": result.model, "lane": plan.lane,
+                        "persona": plan.persona, "device": plan.device, **stats}
+                asyncio.create_task(report(turn))
                 lines.put_nowait({"type": "end", "response": response.model_dump(), "style": style, "stats": {
-                    **stats, "prompt_tokens_estimated": sum(tokens(m["content"]) + 5 for m in call.messages),
-                    "search_ms": round((searched - started) * 1000), "first_word_ms": round((first_word[0] - started) * 1000),
-                    "memory_complete": context["complete"]}})
+                    **turn}})
             except Fault as e:
                 lines.put_nowait({"type": "error", **e.body()})
             except Exception as e:

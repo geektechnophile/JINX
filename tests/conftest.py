@@ -46,7 +46,7 @@ def qdrant():
 class Stack:
     """The real memory and brain services, connected to a fake Ollama and a fake Qdrant."""
     def __init__(self, folder, ollama, qdrant):
-        self.ollama, self.qdrant = ollama, qdrant
+        self.ollama, self.qdrant, self.folder = ollama, qdrant, folder
         self.memory_app = memory_app(data=folder, qdrant_url=qdrant.url, embed=fake_embed)
         self.memory = Server(self.memory_app)
         self.brain_app = brain_app(ollama.url, self.memory.url)

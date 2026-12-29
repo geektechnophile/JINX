@@ -6,6 +6,7 @@ from typing import Annotated, Literal
 from fastapi import Depends, Header
 from pydantic import Field
 
+from common import metrics as c_metrics
 from common.config import config
 from common.contracts import Device, Domain, EnergyState, M
 from common.errors import Fault
@@ -288,6 +289,12 @@ def create_app(data="/data", models="/models", qdrant_url=None, embed=None):
         with vault.tx() as db:
             return progress_engine.intake(db, cfg, embed, body.text, body.items,
                                           message_id=body.message_id, seed_ids=body.seed_ids)
+
+    @app.post("/internal/v1/metrics")
+    def metrics(body: dict):
+        """Turn numbers from the brain and the agent. Numbers only, and never in the way."""
+        kind = str(body.pop("kind", "turn"))
+        return c_metrics.record(kind, body, file=f"{data}/metrics.jsonl")
 
     @app.post("/internal/v1/energy/sample")
     def energy_sample(body: EnergySample):
