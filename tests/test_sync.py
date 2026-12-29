@@ -55,8 +55,8 @@ def synced(stack, monkeypatch, tmp_path):
     monkeypatch.setattr("sync.api.BRAIN", stack.brain.url)
     monkeypatch.setattr("sync.api.VOICE", vserver.url)
     monkeypatch.setattr("sync.api.AGENT", aserver.url)
-    monkeypatch.setenv("JARVIS_SYNC_DB", str(tmp_path / "sync.db"))
-    monkeypatch.setattr("sync.api.ADDRESS", "jarvis.lan:8444")
+    monkeypatch.setenv("JINX_SYNC_DB", str(tmp_path / "sync.db"))
+    monkeypatch.setattr("sync.api.ADDRESS", "jinx.lan:8444")
     app = sync_app()
     server = Server(app)
     phone = httpx.Client(timeout=20, trust_env=False)
@@ -86,7 +86,7 @@ def stamp(counter, minutes=0, device="phone-1"):
 
 def test_pairing_lifecycle(synced):
     p, r = pair(synced)
-    assert p["address"] == "jarvis.lan:8444" and p["fingerprint"].startswith("sha256:")
+    assert p["address"] == "jinx.lan:8444" and p["fingerprint"].startswith("sha256:")
     assert r.status_code == 200 and r.json()["token"]
     token = r.json()["token"]
 

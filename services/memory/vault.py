@@ -19,7 +19,7 @@ FROM_PAPER = str.maketrans("0123456789ABCDEFGHJKMNPQRSTVWXYZ" + "OIL", "ABCDEFGH
 
 def derive(master, purpose):
     """One separate key for each use, all from the one master key."""
-    return HKDF(SHA256(), length=32, salt=None, info=f"jarvis/{purpose}/v1".encode()).derive(master)
+    return HKDF(SHA256(), length=32, salt=None, info=f"jinx/{purpose}/v1".encode()).derive(master)
 
 
 def to_recovery_code(master):
@@ -86,7 +86,7 @@ def audit_is_intact(db):
 class Vault:
     def __init__(self, folder):
         self.folder = Path(folder)
-        self.path = self.folder / "jarvis.db"
+        self.path = self.folder / "jinx.db"
         self.lock = threading.RLock()
         self.db = self.master = self.clock = None
 
@@ -109,7 +109,7 @@ class Vault:
             if self.path.exists():
                 raise Fault("E_VALIDATION", "A database already exists. Unlock it with your key or recovery code.")
             master = secrets.token_bytes(32)
-            half_made = self.path.with_suffix(".new")         # so a crash here never leaves a broken jarvis.db
+            half_made = self.path.with_suffix(".new")         # so a crash here never leaves a broken jinx.db
             for leftover in (half_made, Path(f"{self.path}-wal"), Path(f"{self.path}-shm")):
                 leftover.unlink(missing_ok=True)
             db = open_db(half_made, derive(master, "db"))
@@ -146,7 +146,7 @@ class Vault:
             healthy, wrong_key = False, "not a database" in str(e)
         if not healthy or version != SCHEMA_VERSION:
             db.close()
-            backups = sorted((self.folder / "backups").glob("jarvis-*.db"))
+            backups = sorted((self.folder / "backups").glob("jinx-*.db"))
             hint = f"The last backup is {backups[-1].name}, see scripts/restore.sh." if backups else "There is no backup."
             if wrong_key:                         # a damaged first page looks exactly the same
                 raise Fault("E_AUTH", f"This key does not open the database. It belongs to another one, or the file is damaged. {hint}")

@@ -17,7 +17,7 @@ DETAILS = {        # when it was said, what it is, and which half of life it bel
     "thought_seeds": "SELECT captured_at AS at, 'idea' AS kind, domain FROM thought_seeds WHERE id = ?",
     "principles": """SELECT v.valid_from AS at, p.kind, p.domain FROM principles p
                      JOIN principle_versions v ON v.principle_id = p.id AND v.version = p.current_version WHERE p.id = ?""",
-    "messages": "SELECT created_at AS at, CASE role WHEN 'user' THEN 'you' ELSE 'jarvis' END AS kind, NULL AS domain FROM messages WHERE id = ?",
+    "messages": "SELECT created_at AS at, CASE role WHEN 'user' THEN 'you' ELSE 'jinx' END AS kind, NULL AS domain FROM messages WHERE id = ?",
 }
 MEMORY = ("thought_seeds", "messages")
 
@@ -68,8 +68,8 @@ class Search:
                 score *= 1 + s["recent_boost"] * 0.5 ** (days / s["recent_half_life_days"])
                 if domain and d["domain"] == domain:
                     score *= 1 + s["same_domain_boost"]
-                if d["kind"] == "jarvis":
-                    score *= s["weight_jarvis_said"]
+                if d["kind"] == "jinx":
+                    score *= s["weight_jinx_said"]
                 elif d["kind"] == "you" and piece.rstrip().endswith("?"):
                     score *= s["weight_you_asked"]
                 items.append({"entity": entity, "id": record_id, "kind": d["kind"], "domain": d["domain"], "at": d["at"],

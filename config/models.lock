@@ -1,4 +1,4 @@
-# Every model file JARVIS uses, with its SHA-256. Setup refuses anything else.
+# Every model file JINX uses, with its SHA-256. Setup refuses anything else.
 #
 # llm   name in Ollama   SHA-256 of the weights   name to download
 #       The "-text" models are the same weights without the image part. Ollama would keep 1.9 GB of GPU memory free for

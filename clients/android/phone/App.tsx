@@ -12,8 +12,8 @@ import { useAudioLevel } from "../jinx/src/avatar/useAudioLevel";
 import { JinxTurnaroundAvatar } from "../jinx/src/avatar/JinxTurnaroundAvatar";
 import { SyncClient } from "../shared/sync-client.js";
 
-const AVATAR_WS = "ws://jarvis.lan:8765/avatar";
-const SERVER = "https://jarvis.lan:8444";
+const AVATAR_WS = "ws://jinx.lan:8765/avatar";
+const SERVER = "https://jinx.lan:8444";
 
 export default function App() {
   const { event, connected } = useAvatarSocket(AVATAR_WS);

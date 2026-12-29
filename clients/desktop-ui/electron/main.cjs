@@ -1,5 +1,5 @@
 /* The desktop app (design document, section 11.6).
-   It loads only its own files from app://jarvis; everything the page is allowed to reach is
+   It loads only its own files from app://jinx; everything the page is allowed to reach is
    127.0.0.1:8400. No auto-update, no crash reports, spellchecker off (its dictionaries are
    Google's), and the host report leaves through the brain's WebSocket every 10 seconds. */
 const { app, BrowserWindow, protocol, session, ipcMain, powerMonitor } = require("electron");
@@ -42,7 +42,7 @@ app.whenReady().then(() => {
         return new Response(r.body, { status: r.status, headers: r.headers });
       } catch {
         return new Response(JSON.stringify({ error: { code: "E_DOWN", retry: true,
-          message: "JARVIS is not answering. Is it running? (docker compose up -d)" } }),
+          message: "JINX is not answering. Is it running? (docker compose up -d)" } }),
           { status: 502, headers: { "Content-Type": "application/json" } });
       }
     }
@@ -70,7 +70,7 @@ app.whenReady().then(() => {
       contextIsolation: true, sandbox: true, nodeIntegration: false, spellcheck: false,
     },
   });
-  win.loadURL("app://jarvis/index.html");
+  win.loadURL("app://jinx/index.html");
   if (process.platform === "win32") {
     app.setLoginItemSettings({ openAtLogin: true, path: process.execPath });   // start with Windows
   }

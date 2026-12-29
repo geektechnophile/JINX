@@ -62,7 +62,7 @@ def test_turn_returns_what_the_prompt_needs_and_saves_the_message_first(stack):
     assert body["memory"] and body["memory"][0]["text"].startswith("The invoice app")
     assert body["message_id"] and body["session_id"] and body["complete"]
     reply = stack.http.post(f"{stack.memory.url}/internal/v1/messages",
-                            json={"session_id": body["session_id"], "text": "SQLite.", "persona": "jarvis"})
+                            json={"session_id": body["session_id"], "text": "SQLite.", "persona": "jinx"})
     assert reply.json()["id"]
     turn2 = stack.http.post(f"{stack.memory.url}/internal/v1/turn",
                             json={"token": token, "text": "Which database for the invoice app?", "device": "laptop",

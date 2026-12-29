@@ -24,11 +24,11 @@ def test_a_named_persona_wins_over_everything():
     assert route("laptop", None, cfg, persona="architect").temperature == 0.7
 
 
-def test_the_watch_and_the_tired_user_stay_with_plain_jarvis():
+def test_the_watch_and_the_tired_user_stay_with_plain_jinx():
     cfg = config()
-    assert route("watch", None, cfg, text="Should I decide on the design?").persona == "jarvis"   # rule 2 beats 5
+    assert route("watch", None, cfg, text="Should I decide on the design?").persona == "jinx"   # rule 2 beats 5
     tired = route("laptop", "fatigued", cfg, text="Should I decide on the design?")
-    assert tired.persona == "jarvis" and tired.max_tokens == cfg["chat"]["max_answer_tokens"]["phone"]
+    assert tired.persona == "jinx" and tired.max_tokens == cfg["chat"]["max_answer_tokens"]["phone"]
 
 
 def test_a_decision_question_opens_the_boardroom():
@@ -61,14 +61,14 @@ def test_the_mood_line_is_believed_only_while_it_can_still_be_one():
 
 def test_every_mood_maps_to_a_face_and_personas_keep_their_geometry():
     for mood in MOODS:
-        expression, _ = face("jarvis", mood)
+        expression, _ = face("jinx", mood)
         assert expression.lips in ("rest", "smile", "smirk", "purse")
     assert face("skeptic")[0].eyes == "squint_asym" and face("skeptic")[1]["ear_tilt_deg"] == 8
     assert face("deadpool")[0].lips == "smirk" and face("deadpool")[0].eyes == "wink"
     assert face("deadpool")[1]["lip_range"] == 1.3 and face("lateral")[1]["blink_rate"] == 18
-    assert face("jarvis", None, "locked")[0].eyes == "closed"
-    assert face("jarvis", None, "thinking")[0].eyes == "narrowed"
-    assert face("jarvis", None, "speaking")[0].lips == "speak"
+    assert face("jinx", None, "locked")[0].eyes == "closed"
+    assert face("jinx", None, "thinking")[0].eyes == "narrowed"
+    assert face("jinx", None, "speaking")[0].lips == "speak"
 
 
 # ---------- chat with personas ----------
@@ -92,7 +92,7 @@ def test_the_boardroom_answers_after_three_silent_critiques(stack):
                             "mood: thoughtful\nStart with one screen and SQLite. Ship it by January. Which shop will pilot it?"]
     status, lines = stack.chat("Should I build accounts and sharing into the invoice app?")
     kinds = [l["type"] for l in lines]
-    assert status == 200 and lines[0]["lane"] == "boardroom" and lines[0]["persona"] == "jarvis"
+    assert status == 200 and lines[0]["lane"] == "boardroom" and lines[0]["persona"] == "jinx"
     assert kinds[0] == "start" and kinds[1] == "mood" and kinds[-1] == "end" and set(kinds[2:-1]) == {"text"}
     prompts = stack.ollama.prompts[-4:]
     assert len(prompts) == 4                                   # three critiques, then one answer

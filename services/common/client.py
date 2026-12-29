@@ -1,4 +1,4 @@
-"""Command line for JARVIS, until the desktop app takes over in Sprint 2. Started by scripts/jarvis.
+"""Command line for JINX, until the desktop app takes over in Sprint 2. Started by scripts/jinx.
 
 It talks to the gateway and nothing else, exactly like the desktop app will.
 """
@@ -21,7 +21,7 @@ class Client:
     def __init__(self, url=None, token=None):
         self.session = None                      # the current conversation
         token = token or (Path("/token").read_text().strip() if Path("/token").exists() else "none")
-        self.http = httpx.Client(base_url=url or os.environ.get("JARVIS_URL", "http://127.0.0.1:8400"),
+        self.http = httpx.Client(base_url=url or os.environ.get("JINX_URL", "http://127.0.0.1:8400"),
                                  headers={"Authorization": f"Bearer {token}"}, timeout=httpx.Timeout(None, connect=5),
                                  trust_env=False)
 
@@ -29,9 +29,9 @@ class Client:
         try:
             r = self.http.request(method, path, json=body)
         except httpx.HTTPError as e:
-            raise Fault("E_BUSY", "JARVIS is not running. Start it with: docker compose up -d") from e
+            raise Fault("E_BUSY", "JINX is not running. Start it with: docker compose up -d") from e
         if r.status_code in (502, 503) and not r.text.startswith("{"):
-            raise Fault("E_BUSY", "JARVIS is still starting, or a container is down. Look at: docker compose ps")
+            raise Fault("E_BUSY", "JINX is still starting, or a container is down. Look at: docker compose ps")
         if r.is_error:
             raise fault_from(r)
         return r.json()
@@ -140,7 +140,7 @@ class Client:
             raise Fault("E_VALIDATION", "There is no conversation yet. To forget an idea: /forget <code>")
         print("Forgotten. Backups keep it for at most 4 more weeks.")
 
-    # ---------- key: plain lines that scripts/jarvis reads ----------
+    # ---------- key: plain lines that scripts/jinx reads ----------
     def vault(self, action):
         if action == "state":
             s = self.call("GET", "/v1/memory/vault")
@@ -171,7 +171,7 @@ def main(args):
     except Fault as e:
         sys.exit(e.message)
     except httpx.HTTPError as e:
-        sys.exit(f"The connection to JARVIS broke ({type(e).__name__}). Look at: docker compose ps")
+        sys.exit(f"The connection to JINX broke ({type(e).__name__}). Look at: docker compose ps")
 
 
 if __name__ == "__main__":

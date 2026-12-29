@@ -9,7 +9,7 @@ import httpx, numpy as np
 
 from memory.store import LIVE_TEXT, live_text
 
-log = logging.getLogger("jarvis")
+log = logging.getLogger("jinx")
 COLLECTION = {"thought_seeds": "ideas", "principles": "principles", "messages": "sessions"}
 QUERY_PREFIX = "Represent this sentence for searching relevant passages: "      # what this model was trained with
 CHECK_EVERY = 24 * 3600

@@ -2,7 +2,7 @@
 
 The desktop app records and plays (containers cannot open a microphone); this service hears the
 end of speech after 0.7 s of silence, turns it into text with the energy score of section 11.2,
-and turns each sentence back into sound with its lip shapes. Talking over JARVIS for 0.25 s
+and turns each sentence back into sound with its lip shapes. Talking over JINX for 0.25 s
 stops it.
 """
 import asyncio
@@ -52,7 +52,7 @@ class Ear:
         return None
 
     def over(self, frame):
-        """While JARVIS talks: True once the user has talked over it for `barge_in_ms`."""
+        """While JINX talks: True once the user has talked over it for `barge_in_ms`."""
         self.barge_ms = self.barge_ms + self.frame_ms if _voiced(frame) else 0
         return self.barge_ms >= self.barge_ms_limit
 
@@ -136,7 +136,7 @@ def create_app(stt=None, tts=None, memory_url=None):
         """One live turn: audio in, `speech.start` and `transcript.final` out, sentences spoken back."""
         await ws.accept()
         ear = Ear(cfg["voice"]["end_of_speech_ms"], cfg["voice"]["barge_in_ms"])
-        busy = {"until": 0.0, "task": None}         # JARVIS is talking until the sound has played
+        busy = {"until": 0.0, "task": None}         # JINX is talking until the sound has played
 
         async def say(text):
             try:
@@ -158,14 +158,14 @@ def create_app(stt=None, tts=None, memory_url=None):
                         continue
                     if time.monotonic() < busy["until"] and ear.over(frame):
                         if busy["task"] and not busy["task"].done():
-                            busy["task"].cancel()           # talking over JARVIS stops it
+                            busy["task"].cancel()           # talking over JINX stops it
                         busy["until"] = 0.0
                         ear.reset()
                         await ws.send_json({"type": "barge_in"})
                         continue
                     state = ear.feed(frame, message.get("dur_ms"))
                     if state == "speech_start" and time.monotonic() >= busy["until"]:
-                        await ws.send_json({"type": "speech.start"})   # while JARVIS talks, this is a barge instead
+                        await ws.send_json({"type": "speech.start"})   # while JINX talks, this is a barge instead
                     elif state == "end":
                         try:
                             result = await transcribe_body(bytes(ear.pcm))

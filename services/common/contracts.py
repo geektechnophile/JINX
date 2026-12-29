@@ -41,7 +41,7 @@ class ExpressionState(M):
 
 
 class PersonaResponse(M):
-    persona: Persona | Literal["jarvis"]         # "jarvis" = the merged Boardroom voice
+    persona: Persona | Literal["jinx"]         # "jinx" = the merged Boardroom voice
     device_tier: Device
     text: str
     expression_state: ExpressionState

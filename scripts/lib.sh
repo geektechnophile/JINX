@@ -1,12 +1,12 @@
 # shellcheck shell=bash
 # Shared by the scripts in this folder. Load it after changing into the project folder.
-APP=jarvis/app:2.0.0
+APP=jinx/app:2.0.0
 KEY=data/cli/key          # the master key, encrypted by Windows
 export TOKEN=data/cli/token     # lets the command line use the memory once it is unlocked
 
 die() { echo "STOP  $*" >&2; exit 1; }
 
-# A throw-away container with the JARVIS code: no root, no writable system, no downloads.
+# A throw-away container with the JINX code: no root, no writable system, no downloads.
 app() {
   docker run --rm -i --pull never --read-only --tmpfs /tmp --cap-drop ALL --security-opt no-new-privileges:true \
     --user "$(id -u):$(id -g)" "$@"
@@ -38,12 +38,12 @@ get_key() {
 }
 
 # ---------- backups ----------
-# Set SECOND_BACKUP_DIR in .env to a folder on another drive, for example /mnt/e/JARVIS-backups.
+# Set SECOND_BACKUP_DIR in .env to a folder on another drive, for example /mnt/e/JINX-backups.
 copy_backups() {
   local second newest
   second=$(sed -n 's/^SECOND_BACKUP_DIR=//p' .env 2>/dev/null || true)
   [ -d data/backups ] || return 0
-  newest=$(find data/backups -maxdepth 1 -name 'jarvis-*.db' -printf '%f\n' | sort | tail -1)
+  newest=$(find data/backups -maxdepth 1 -name 'jinx-*.db' -printf '%f\n' | sort | tail -1)
   if [ -z "$second" ] || [ -z "$newest" ]; then return 0; fi
   if [ ! -d "$second" ]; then echo "Note: no second copy of the backups. Not connected: $second" >&2; return 0; fi
   if [ ! -e "$second/$newest" ] || [ "data/backups/$newest" -nt "$second/$newest" ]; then

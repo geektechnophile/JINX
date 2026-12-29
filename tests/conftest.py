@@ -5,7 +5,7 @@ import httpx, pytest
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT / "services"), str(ROOT / "tests")]
-os.environ.update(JARVIS_CONFIG=str(ROOT / "config/jarvis.yaml"), QDRANT_KEY="test-key")
+os.environ.update(JINX_CONFIG=str(ROOT / "config/jinx.yaml"), QDRANT_KEY="test-key")
 
 from brain.api import create_app as brain_app                      # noqa: E402
 from fakes import FakeOllama, FakeQdrant, Server, fake_embed       # noqa: E402

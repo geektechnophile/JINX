@@ -32,7 +32,7 @@ _lock = None                # shared with kokoro_onnx.tokenizer when that is imp
 
 def install():
     from phonemizer.backend.espeak import api as espeak_api
-    if getattr(espeak_api.EspeakAPI, "_jarvis_in_place", False):
+    if getattr(espeak_api.EspeakAPI, "_jinx_in_place", False):
         return
 
     def init(self, library, data_path=None):
@@ -64,12 +64,12 @@ def install():
         print(f"espeak: loaded in place from {library_path}", flush=True)
 
     espeak_api.EspeakAPI.__init__ = init
-    espeak_api.EspeakAPI._jarvis_in_place = True
+    espeak_api.EspeakAPI._jinx_in_place = True
 
     # espeak's voice is process-global: with one shared library, every wrapper and the Telugu
     # synthesizer must re-assert their own voice before use.
     from phonemizer.backend.espeak import wrapper as wrap_mod
-    if not getattr(wrap_mod.EspeakWrapper, "_jarvis_voice_guard", False):
+    if not getattr(wrap_mod.EspeakWrapper, "_jinx_voice_guard", False):
         orig_text_to_phonemes = wrap_mod.EspeakWrapper.text_to_phonemes
 
         def text_to_phonemes(self, text, tie=False):
@@ -79,11 +79,11 @@ def install():
             return orig_text_to_phonemes(self, text, tie)
 
         wrap_mod.EspeakWrapper.text_to_phonemes = text_to_phonemes
-        wrap_mod.EspeakWrapper._jarvis_voice_guard = True
+        wrap_mod.EspeakWrapper._jinx_voice_guard = True
 
     # (en)/(hi) switch flags must never reach Kokoro: its vocab filter would keep the letters.
     import phonemizer
-    if not getattr(phonemizer.phonemize, "_jarvis_no_flags", False):
+    if not getattr(phonemizer.phonemize, "_jinx_no_flags", False):
         orig_phonemize = phonemizer.phonemize
 
         def phonemize(*args, **kwargs):
@@ -91,7 +91,7 @@ def install():
             return orig_phonemize(*args, **kwargs)
 
         phonemizer.phonemize = phonemize
-        phonemizer.phonemize._jarvis_no_flags = True
+        phonemizer.phonemize._jinx_no_flags = True
 
     print(MARKER, flush=True)
 

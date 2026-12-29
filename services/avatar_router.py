@@ -14,7 +14,7 @@ Nothing here calls the internet.
 
 UI to backend: hello, userText, userSpeechStart, userSpeechEnd, cancel, playback, persona, voice, clearData.
 Brain to backend: POST /internal/v1/avatar/event (mood/persona/intensity) -> emotion events.
-Run: python services/avatar_router.py           (or in the JARVIS compose stack)
+Run: python services/avatar_router.py           (or in the JINX compose stack)
 """
 import asyncio
 import base64
@@ -43,7 +43,7 @@ MOOD_EMOTION = {"calm": "neutral", "idle": "neutral", "speaking": "neutral", "th
                 "walking": "neutral", "listening": "neutral", "excited": "excited", "happy": "happy",
                 "joy": "laughing", "laughing": "laughing", "angry": "angry", "furious": "angry",
                 "sleeping": "sad", "tired": "sad", "sad": "sad"}
-PERSONA_LINE = {"jarvis": "You are JARVIS, a brilliant, warm, quick-witted assistant in the classic tradition: "
+PERSONA_LINE = {"jinx": "You are JINX, a brilliant, warm, quick-witted assistant in the classic tradition: "
                           "helpful, lightly humorous, always on the user's side.",
                 "architect": "You are Jinx, the architect persona: precise, dry, constructive.",
                 "skeptic": "You are Jinx, the skeptic persona: careful, questioning, honest.",

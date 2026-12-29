@@ -121,7 +121,7 @@ def test_watches_get_one_short_sentence_and_tired_users_a_calm_one():
     assert "1 sentence" in plan.style and plan.max_tokens == cfg["chat"]["max_answer_tokens"]["watch"]
     tired = route("laptop", "fatigued", cfg)
     assert tired.max_tokens == cfg["chat"]["max_answer_tokens"]["phone"]
-    assert route("laptop", None, cfg).persona == "jarvis"          # Sprint 1 has no personas
+    assert route("laptop", None, cfg).persona == "jinx"          # Sprint 1 has no personas
 
 
 def test_budgets_shrink_when_the_message_grows_and_refuse_the_impossible():
@@ -172,7 +172,7 @@ def test_chat_streams_and_keeps_both_sides_of_the_conversation(stack):
     status, lines = stack.chat("Do you remember the invoice app?")
     assert status == 200 and [l["type"] for l in lines] == ["start", "text", "text", "end"]
     end = lines[-1]
-    assert end["response"]["persona"] == "jarvis" and end["response"]["text"].startswith("Hello")
+    assert end["response"]["persona"] == "jinx" and end["response"]["text"].startswith("Hello")
     assert end["stats"]["search_ms"] >= 0 and end["stats"]["prompt_tokens_estimated"] > 0
     status, lines = stack.chat("And the second question?", session_id=lines[0]["session_id"])
     recent = [m["content"] for m in stack.ollama.prompts[-1]["messages"] if m["role"] == "user"]

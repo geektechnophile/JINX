@@ -1,10 +1,12 @@
-# JARVIS Local Autonomous Companion — HLD & 5-Sprint Execution Plan
+# JINX Local Autonomous Companion — HLD & 5-Sprint Execution Plan
 
+* **Name:** JINX — renamed from JARVIS on 2026-12-29. `scripts/migrate_to_jinx.sh` moves an existing
+  installation (memory, backups, the model volumes) to the new names; the runbook explains it.
 * **Document Type:** High-Level Design (HLD) & Sprint Delivery Architecture
 * **Version:** 2.0 (v1.0 plus the points needed to build it; aligned to Main Requirements Document v1.2)
 * **Date:** December 22, 2026
 * **Target Host:** Laptop (Windows 11 + WSL2 Ubuntu 24.04, Docker Desktop, RTX 4070 Laptop GPU 8GB VRAM, 32GB RAM) + Android phone + Wear OS watch
-* **Source Requirements:** [JARVIS Local Autonomous Companion - Main Requirements Document](https://docs.google.com/document/d/1hAfmnO83kpvc69LpQ1aXkhGD2H67380Y3dVvntIKVn4/edit)
+* **Source Requirements:** [JINX Local Autonomous Companion - Main Requirements Document](https://docs.google.com/document/d/1hAfmnO83kpvc69LpQ1aXkhGD2H67380Y3dVvntIKVn4/edit)
 
 Sections 1 to 6 keep their v1.0 numbers and structure. The table below lists every decision that changed. Other edits there only add detail. Sections 7 to 17 are new. The appendices hold the files that are easy to get wrong, ready to copy into the repo. They are not the whole application.
 
@@ -35,7 +37,7 @@ Times and speeds marked "target" are goals to measure on your laptop. [Section 1
 | :-- | :-- |
 | The phone is Android and the watch runs Wear OS | An iPhone or Apple Watch needs different client apps. Section 14 changes; the rest stays |
 | Live conversation with the laptop is needed only at home | Add a private tunnel to your own router ([section 13.6](#136-away-from-home)) |
-| You speak to JARVIS in English | Change the speech, embedding and voice models. The ones chosen here are for English |
+| You speak to JINX in English | Change the speech, embedding and voice models. The ones chosen here are for English |
 | The laptop can stay on, plugged in and signed in at night | The Dream Cycle then runs at the next idle hour of the day |
 
 Five points also differ from the Main Requirements Document. Please confirm them:
@@ -48,9 +50,9 @@ Five points also differ from the Main Requirements Document. Please confirm them
 
 # 1. System Architecture Overview
 
-JARVIS operates as a 100% local, zero-cloud, air-gapped autonomous agentic ecosystem structured in three tiers:
+JINX operates as a 100% local, zero-cloud, air-gapped autonomous agentic ecosystem structured in three tiers:
 
-1. **Mothership Tier (Laptop — `~/ai-space/jarvis-local/`):** Hosts the local LLM inference engine, vector memory, encrypted SQLite progress database, autonomous agent orchestrator (LangGraph state machine), voice engines, and the 60fps floating facial-features desktop UI.
+1. **Mothership Tier (Laptop — `~/ai-space/jinx-local/`):** Hosts the local LLM inference engine, vector memory, encrypted SQLite progress database, autonomous agent orchestrator (LangGraph state machine), voice engines, and the 60fps floating facial-features desktop UI.
 2. **Pocket Tier (Smartphone):** Runs an Android companion app with offline quantized STT voice capture, compact floating expression UI, 7-day rolling cache, and encrypted sync.
 3. **Wrist Tier (Smartwatch):** Ultra-minimal voice seed recorder, OLED micro-expression eyes/pulse indicator, and haptic cue receiver synced via the phone.
 
@@ -126,18 +128,18 @@ swap=8GB
 # 3. Target Repository Layout (WSL2)
 
 ```text
-~/ai-space/jarvis-local/
+~/ai-space/jinx-local/
 ├── docker-compose.yml          # Sealed network plus one gateway (Appendix A)
 ├── docker-compose.setup.yml    # Model download, used only for setup and updates (Appendix A)
-├── .env                        # Made by setup: QDRANT_KEY, JARVIS_USER, TZ, SECOND_BACKUP_DIR. Never in Git
+├── .env                        # Made by setup: QDRANT_KEY, JINX_USER, TZ, SECOND_BACKUP_DIR. Never in Git
 ├── config/
 │   ├── Caddyfile               # Gateway rules (Appendix B)
-│   ├── jarvis.yaml             # Every limit and threshold (Appendix F)
+│   ├── jinx.yaml             # Every limit and threshold (Appendix F)
 │   └── models.lock             # Name, weights and SHA-256 of every model
 ├── scripts/
 │   ├── setup_idempotent.sh     # Check-before-install bootstrap & health checks
 │   ├── fetch_llms.sh           # Downloads the LLMs inside the one container that may (Appendix A)
-│   ├── jarvis                  # Command line, until the desktop app takes over in Sprint 2
+│   ├── jinx                  # Command line, until the desktop app takes over in Sprint 2
 │   ├── lib.sh                  # Shared helpers; the key only ever travels through pipes
 │   ├── verify_airgap.sh        # Proves nothing can get out (Appendix G)
 │   ├── firewall.ps1            # Windows Firewall rules (section 7)
@@ -161,7 +163,7 @@ swap=8GB
 │   └── android/                # Phone and watch in one project (Sprint 5)
 ├── models/                     # Embedding and speech models. Never in Git
 └── data/                       # Encrypted state. Never in Git
-    ├── jarvis.db               # Main database
+    ├── jinx.db               # Main database
     ├── cli/                    # Key and token for the command line, encrypted by Windows
     ├── blobs/                  # Encrypted audio
     ├── agent/                  # Encrypted run checkpoints
@@ -190,7 +192,7 @@ swap=8GB
     "sync_version": 1
   },
   "PersonaResponse": {
-    "persona": "jarvis | architect | skeptic | lateral | deadpool",
+    "persona": "jinx | architect | skeptic | lateral | deadpool",
     "device_tier": "laptop | phone | watch",
     "text": "string (max 1 sentence on watch)",
     "expression_state": {
@@ -208,7 +210,7 @@ swap=8GB
 * `last_touched_at` is new because the 30-day Half-Life rule needs it. `thread_id`, `audio_sha256` and `source_ids` are new links between records.
 * `sync_version` now only counts edits, for display. It no longer decides which edit wins.
 * `transcript` can be null, because a watch recording waits for the phone or laptop to turn it into text.
-* `jarvis` is the merged voice you hear after a Boardroom debate. Two eye states are new: `squint_asym` for the Skeptic, and `closed` while the app is locked.
+* `jinx` is the merged voice you hear after a Boardroom debate. Two eye states are new: `squint_asym` for the Skeptic, and `closed` while the app is locked.
 * Appendix E has the full typed version, including what each LLM call must return. Appendix C has the database tables.
 
 # 5. Five-Sprint Execution Plan (Self-Contained Backlog)
@@ -226,7 +228,7 @@ swap=8GB
   * Key handling, daily backup and a tested restore (section 12).
   * One LLM queue with your messages first (section 9.5).
   * Shared contracts, and unit tests that use a fake LLM so they need no GPU.
-  * A measurement report: model fit, prompt speed, first-word time, RAM. Adjust `chat` in `jarvis.yaml` to match.
+  * A measurement report: model fit, prompt speed, first-word time, RAM. Adjust `chat` in `jinx.yaml` to match.
 * **Acceptance Criteria / Exit Gate:**
   * Full airplane-mode test passes: laptop sends prompt -> Qdrant retrieves context -> local LLM starts to answer in <2.5s (fast lane, model already loaded, 95 of 100 prompts).
   * `verify_airgap.sh` prints `SEALED` for every container, and the secret scan prints `CLEAN`.
@@ -259,7 +261,7 @@ swap=8GB
   * `services/memory/progress_engine.py` separating **Personal** (habits, learning, creative goals) and **Professional** (engineering, career, milestones) progress automatically from natural conversation.
   * Idea-to-Action Scoreboard (`seed -> active -> shipped`) persisted in SQLite.
 * **Added in v2.0:**
-  * Microphone and speaker in the desktop app, and stopping JARVIS by talking over it (section 11.1).
+  * Microphone and speaker in the desktop app, and stopping JINX by talking over it (section 11.1).
   * First task: check whether the chosen Kokoro file gives sound timings (section 11.4).
   * Energy score measured against your own normal pace (section 11.2).
   * Quote check on every logged win, and rules for conflicts between work and personal goals (section 10.4).
@@ -269,13 +271,13 @@ swap=8GB
 
 ## Sprint 4: Autonomous Agentic Loop, Dream Cycle & Contradiction Detector (Week 7–8)
 
-* **Goal:** Upgrade JARVIS from reactive assistant to 100% autonomous agentic companion with idle-time synthesis and intellectual honesty checks.
+* **Goal:** Upgrade JINX from reactive assistant to 100% autonomous agentic companion with idle-time synthesis and intellectual honesty checks.
 * **Key Deliverables & Files:**
   * `services/agent/graph.py` implementing the continuous `Observe -> Plan -> Act (local only) -> Reflect -> Remember -> Schedule` loop with hard caps (max 8 passes) and thermal/idle guards.
   * `services/agent/dream_cycle.py` running overnight when plugged in & idle: cross-links stray thoughts, flags 30-day Idea Half-Life items, and generates the 45-second **Morning Whisper** briefing.
   * `services/agent/contradiction.py` comparing new ideas against the user's Principles & Past Decisions graph and triggering constructive pushback (or Deadpool roasts on repeated circular thinking).
 * **Added in v2.0:**
-  * Triggers, job runner, tool list and the table of what JARVIS may do alone (section 8).
+  * Triggers, job runner, tool list and the table of what JINX may do alone (section 8).
   * Proposals, undo and the pause switch.
   * Daily limits for nudges (section 8.8).
   * A basic briefing that needs no LLM, in case the night run is cut short.
@@ -309,7 +311,7 @@ swap=8GB
 | **Sync conflicts across offline devices** | Lost or overwritten progress logs | Append-only edit log + newest edit wins for each field. The older text stays in the log. |
 | **A library or update quietly calls home** | Privacy broken | Six separate walls, and a probe that runs at every start (section 7). |
 | **A small model invents a win, a quote or a past decision** | You stop trusting the memory | Every claim needs an exact quote, checked by code. Undo for everything it logs. |
-| **JARVIS nags** | You switch it off | Daily limits, quiet hours, and half as many nudges after three dismissals. |
+| **JINX nags** | You switch it off | Daily limits, quiet hours, and half as many nudges after three dismissals. |
 | **Laptop sleeps at night** | No Dream Cycle | The app keeps Windows awake until the night run is done. A missed run starts at the next idle hour. |
 | **Laptop lost, or disk fails** | Everything lost | Encrypted daily backup, copied to a second drive. Recovery code kept on paper. |
 | **Sprint 5 holds three new pieces** | It overruns | Build in the listed order. Laptop and phone are useful without the watch. |
@@ -333,15 +335,15 @@ The rule is enforced by the system, not by the prompt. If one wall fails, the ne
 
 ```powershell
 $docker = (Get-Process com.docker.backend | Select-Object -First 1).Path
-New-NetFirewallRule -DisplayName "JARVIS: containers have no internet" -Direction Outbound -Program $docker -Action Block
-New-NetFirewallRule -DisplayName "JARVIS: no phone sync on public Wi-Fi" -Direction Inbound -Program $docker -Profile Public -Action Block
-New-NetFirewallRule -DisplayName "JARVIS: phone sync at home" -Direction Inbound -Protocol TCP -LocalPort 8444 -Profile Private -RemoteAddress LocalSubnet -Action Allow
+New-NetFirewallRule -DisplayName "JINX: containers have no internet" -Direction Outbound -Program $docker -Action Block
+New-NetFirewallRule -DisplayName "JINX: no phone sync on public Wi-Fi" -Direction Inbound -Program $docker -Profile Public -Action Block
+New-NetFirewallRule -DisplayName "JINX: phone sync at home" -Direction Inbound -Protocol TCP -LocalPort 8444 -Profile Private -RemoteAddress LocalSubnet -Action Allow
 ```
 
 * Set your home Wi-Fi to "Private network" in Windows. Windows 11 makes new networks Public, and then the second rule blocks your phone too.
 * When the desktop app is installed, add an outbound block rule for its `.exe` as well, and check that it still reaches `127.0.0.1:8400`.
 
-The first two rules cover every container on the laptop, not only JARVIS. For setup and updates, turn the first rule off and on again with `Disable-NetFirewallRule` and `Enable-NetFirewallRule`.
+The first two rules cover every container on the laptop, not only JINX. For setup and updates, turn the first rule off and on again with `Disable-NetFirewallRule` and `Enable-NetFirewallRule`.
 
 **Settings that would otherwise call out.** Appendix A already sets the first four. The last one you set by hand:
 
@@ -353,13 +355,13 @@ The first two rules cover every container on the laptop, not only JARVIS. For se
 | Hugging Face libraries | Offline mode on, telemetry off |
 | Docker Desktop | In its settings, turn off usage statistics and automatic updates |
 
-**Check the check.** `verify_airgap.sh` probes every JARVIS container and, last, Docker's normal bridge network. The eight JARVIS lines must say `SEALED` in any case: their networks have no way out by themselves. The bridge line is the one that tests wall 3 — without the outbound firewall rule it must say `LEAK`, which proves the probe notices a way out; with the rule on it says `SEALED` too.
+**Check the check.** `verify_airgap.sh` probes every JINX container and, last, Docker's normal bridge network. The eight JINX lines must say `SEALED` in any case: their networks have no way out by themselves. The bridge line is the one that tests wall 3 — without the outbound firewall rule it must say `LEAK`, which proves the probe notices a way out; with the rule on it says `SEALED` too.
 
 **What this does not cover:** malware on Windows itself, and anyone who sits at your unlocked laptop.
 
 # 8. Autonomous Agent
 
-## 8.1 What JARVIS may do alone
+## 8.1 What JINX may do alone
 
 | Alone (with undo) | Asks you first (proposal) | Never |
 | :-- | :-- | :-- |
@@ -443,7 +445,7 @@ The **host guard** allows background work only when all of these are true. The d
 * The last report is less than 30 seconds old.
 * The laptop is plugged in.
 * The GPU is below 83 °C. After a stop, it must first cool below 75 °C.
-* Other programs use less than 1.5 GB of GPU memory. JARVIS subtracts its own model, or it would stop itself.
+* Other programs use less than 1.5 GB of GPU memory. JINX subtracts its own model, or it would stop itself.
 
 You are never blocked by these rules. If you send a message, the running background call is cancelled at once and that job waits. When it continues, it gets only the time it had left.
 
@@ -486,7 +488,7 @@ Each stage is a separate run, so an interruption loses at most one stage.
 1. Compare the new statement with your principles and keep the 8 closest with a similarity of at least 0.45.
 2. The LLM judges each pair: contradicts, tension, consistent or unrelated.
 3. Code accepts only "contradicts" with a confidence of 0.70 or more, and only if both quotes really exist in the source text.
-4. JARVIS answers with the date and your own words: "On 3 March you wrote '...'. This does the opposite. What changed?"
+4. JINX answers with the date and your own words: "On 3 March you wrote '...'. This does the opposite. What changed?"
 5. You choose: keep the principle, update it (a new version is added, the old one stays), make an exception, or dismiss.
 
 The same pair is never raised twice unless the principle changes. The numbers are starting values. Tune them with the test set in section 17.2.
@@ -516,7 +518,7 @@ Tested under the plan of section 17: **117 tests pass**. The contradiction detec
 | Fast | Normal chat, voice, capture | 1 | Under 2.5 s with the model loaded |
 | Boardroom | "Should I...", design and decision questions, or when you ask for it | 3 short silent critiques, then 1 answer | Under 15 s |
 
-During a Boardroom debate the face shows "thinking". In voice mode JARVIS first says a short line such as "Let me think that through", so there is no silence.
+During a Boardroom debate the face shows "thinking". In voice mode JINX first says a short line such as "Let me think that through", so there is no silence.
 
 ## 9.2 Which persona answers
 
@@ -524,12 +526,12 @@ The first rule that matches wins:
 
 1. You name one ("Skeptic, what do you think?").
 2. The answer goes to the watch: one sentence, fast lane.
-3. You sound tired: plain JARVIS, warm and short. No Skeptic, no Deadpool.
+3. You sound tired: plain JINX, warm and short. No Skeptic, no Deadpool.
 4. You are going in circles (section 8.2): Deadpool.
 5. The question is about a decision or a design: Boardroom.
-6. Everything else: plain JARVIS in the fast lane.
+6. Everything else: plain JINX in the fast lane.
 
-Length limits are applied in code after the reply. On the watch, only the first sentence is kept. If it is over 120 characters, JARVIS asks once for a shorter one, then cuts it.
+Length limits are applied in code after the reply. On the watch, only the first sentence is kept. If it is over 120 characters, JINX asks once for a shorter one, then cuts it.
 
 ## 9.3 Prompt order
 
@@ -548,7 +550,7 @@ The shared parts come first and the persona comes late, so Ollama can reuse work
 
 ## 9.4 Rules for every LLM call
 
-* Use Ollama's `/api/chat`, and set `think` for each model as in `jarvis.yaml`.
+* Use Ollama's `/api/chat`, and set `think` for each model as in `jinx.yaml`.
 * For structured replies, send the schema in `format`. Never send `format` and `tools` together, because Ollama then blocks the tool calls.
 * Check every structured reply with the classes in Appendix E. If it is wrong, retry once with the error message, then fail the step.
 * Starting temperatures: 0.2 for structured replies, 0.7 for chat, 0.9 for Lateral and Deadpool.
@@ -571,7 +573,7 @@ A priority 0 request cancels whatever else is running.
 
 ## 10.1 Where things live
 
-* **`jarvis.db`** holds everything: ideas, principles, goals, conversations, jobs, proposals and the edit log. It is encrypted, and only `memory` opens it.
+* **`jinx.db`** holds everything: ideas, principles, goals, conversations, jobs, proposals and the edit log. It is encrypted, and only `memory` opens it.
 * **Qdrant** holds only vectors and record ids, never text. It can be deleted and rebuilt at any time.
 * Every write goes through `memory` in one transaction: add to the edit log, merge, update the word search, mark for embedding. A nightly check repairs vectors that are missing or out of date.
 
@@ -608,17 +610,17 @@ Principles, decisions and constraints are versioned. A change adds a new version
 
 1. The desktop app records the microphone and sends it to `voice` as 16 kHz mono audio, with echo cancellation on.
 2. `voice` detects the end of speech after 0.7 s of silence, then turns the speech into text.
-3. `brain` answers in the fast lane. Each finished sentence goes straight to text to speech, so JARVIS starts talking before the whole answer is ready.
+3. `brain` answers in the fast lane. Each finished sentence goes straight to text to speech, so JINX starts talking before the whole answer is ready.
 4. The desktop app plays the sound and moves the lips.
 
-Talking over JARVIS for 0.25 s stops it. The default is a push-to-talk key. The wake word "Hey Jarvis" is optional and off at first.
+Talking over JINX for 0.25 s stops it. The default is a push-to-talk key. The wake word "Hey Jinx" is optional and off at first.
 
 ## 11.1b The voice catalog
 
 `services/voice/voices.py` is the catalog; the UI mirrors the ids in `core/protocol.ts` (`VOICES`), and both
 sides carry a test with the same id list so they cannot drift. Settings ▸ Sound ▸ Voice picks one; the UI sends
 `{type: "voice", voice}` (or `voice` in `hello`) and the avatar asks the voice service for it on every sentence.
-Unknown ids fall back to the configured default (`config/jarvis.yaml`, `models.tts.voice`).
+Unknown ids fall back to the configured default (`config/jinx.yaml`, `models.tts.voice`).
 
 | id | Voice | Language | Engine and modulation |
 | :-- | :-- | :-- | :-- |
@@ -647,7 +649,7 @@ Code scores each spoken message from pace, pauses, pitch and time of day, compar
 
 | Result | When | What changes |
 | :-- | :-- | :-- |
-| `scattered` | At least 25% faster than your normal | At most 3 short bullets, no questions. JARVIS organises them once you pause for 5 seconds |
+| `scattered` | At least 25% faster than your normal | At most 3 short bullets, no questions. JINX organises them once you pause for 5 seconds |
 | `fatigued` | Score of 0.60 or more: slow, long pauses, flat tone, late hour | At most 2 warm sentences, no pushback. Hard decisions are scheduled for the morning |
 | `focused`, `neutral` | Everything else | Normal style |
 
@@ -659,12 +661,12 @@ The `mood:` line at the start of each reply picks the expression, and code remov
 
 | Persona | Eyes | Ears | Lips | Blinks per minute |
 | :-- | :-- | :-- | :-- | --: |
-| JARVIS, Architect | Level and steady | Still | Calm, small movements | 12 |
+| JINX, Architect | Level and steady | Still | Calm, small movements | 12 |
 | Skeptic | One eye 40% narrower | Tilted 8° | Hold 0.4 s before speaking | 10 |
 | Lateral | Wide, gaze moves every 1 to 2 s | Quick pulse | Lively, 120% range | 18 |
 | Deadpool | Eye-roll or wink before the joke | Tilted 12° | Crooked smirk, 130% range | 14 |
 
-These are starting values to tune by eye. The nose nods when JARVIS agrees and stays still otherwise.
+These are starting values to tune by eye. The nose nods when JINX agrees and stays still otherwise.
 
 | State | Face |
 | :-- | :-- |
@@ -695,7 +697,7 @@ One window behind the face: chat, proposals to approve, goals and scoreboard, pr
 
 ## 11.6 Desktop app rules (Electron)
 
-* Load only the app's own files, served as `app://jarvis`. The gateway accepts no other origin. Turn on `contextIsolation` and `sandbox`, and leave `nodeIntegration` off.
+* Load only the app's own files, served as `app://jinx`. The gateway accepts no other origin. Turn on `contextIsolation` and `sandbox`, and leave `nodeIntegration` off.
 * Cancel every request that does not go to `127.0.0.1:8400`.
 * Turn off the spellchecker, because it downloads dictionaries from a Google server. Add no auto-update and no crash reports.
 * Every 10 seconds, report idle time, mains power, GPU temperature and used GPU memory. The last two come from `nvidia-smi`.
@@ -715,12 +717,12 @@ One window behind the face: chat, proposals to approve, goals and scoreboard, pr
 **Keys**
 
 1. On first start, `memory` creates one random master key and derives a separate key for each use (HKDF-SHA256).
-2. The desktop app stores the master key with Electron `safeStorage`, which uses your Windows login. It shows a recovery code once. Write it on paper, because without it a backup cannot be opened on another computer. Until the desktop app exists (Sprint 2), `scripts/jarvis` keeps the key the same way — encrypted by Windows (DPAPI) in `data/cli/key` — and asks for the recovery code when Windows cannot store it.
+2. The desktop app stores the master key with Electron `safeStorage`, which uses your Windows login. It shows a recovery code once. Write it on paper, because without it a backup cannot be opened on another computer. Until the desktop app exists (Sprint 2), `scripts/jinx` keeps the key the same way — encrypted by Windows (DPAPI) in `data/cli/key` — and asks for the recovery code when Windows cannot store it.
 3. On every start the app unlocks `memory` over `127.0.0.1`. The key is kept only in RAM. Until then no background work runs.
 
 `safeStorage` protects against other Windows users. It does not protect against a program running under your own login.
 
-**Backups:** `memory` makes one every day, even if the Dream Cycle does not run. It goes to `data/backups/`, and `scripts/jarvis` copies it to the second drive named by `SECOND_BACKUP_DIR` in `.env` (for example `/mnt/e/JARVIS-backups`), byte for byte and compared after copying. Each backup is opened and checked right after it is written. Keep 7 daily and 4 weekly ones; the copy follows the same rule, and tidies only backups it finds there. Qdrant needs no backup.
+**Backups:** `memory` makes one every day, even if the Dream Cycle does not run. It goes to `data/backups/`, and `scripts/jinx` copies it to the second drive named by `SECOND_BACKUP_DIR` in `.env` (for example `/mnt/e/JINX-backups`), byte for byte and compared after copying. Each backup is opened and checked right after it is written. Keep 7 daily and 4 weekly ones; the copy follows the same rule, and tidies only backups it finds there. Qdrant needs no backup.
 
 **Restore:** `scripts/restore.sh` restores the newest backup — or one you name, for example from the second drive — into an empty folder and checks it on the way in. `scripts/restore.sh --replace <file>` puts it back in place of the current memory and keeps what it replaced in `data/before-<time>/`. Only an empty folder accepts a restore, so a running memory is never overwritten by accident. The recovery code is enough; it works on any computer.
 
@@ -775,7 +777,7 @@ The phone keeps ideas touched in the last 7 days, active goals, open proposals, 
 
 ## 13.5 Finding the laptop
 
-Reserve a fixed address for the laptop in your router. If the saved address does not answer, the phone tries the other addresses on the same Wi-Fi. The certificate tells it which one is JARVIS.
+Reserve a fixed address for the laptop in your router. If the saved address does not answer, the phone tries the other addresses on the same Wi-Fi. The certificate tells it which one is JINX.
 
 ## 13.6 Away from home
 
@@ -821,8 +823,8 @@ Both are native Kotlin apps in one project. Install them with `adb`, so no app s
 
 | Watch | How recording starts |
 | :-- | :-- |
-| Samsung Galaxy Watch | Assign JARVIS to a double press of the Home key in the watch settings |
-| Pixel Watch and others | Tap the JARVIS button on the watch face |
+| Samsung Galaxy Watch | Assign JINX to a double press of the Home key in the watch settings |
+| Pixel Watch and others | Tap the JINX button on the watch face |
 
 * Recording starts before anything is drawn, to stay under 1 second. The watch buzzes when the first sound is really captured, then records for up to 10 seconds.
 * The clip stays on the watch until the phone confirms it. The watch app has no `INTERNET` permission, so it cannot go online by itself.
@@ -912,19 +914,19 @@ In Docker Desktop: Settings → Resources → WSL integration → enable the Ubu
 1. Put the code in Linux storage — the setup script refuses `/mnt/c`, where the database is slow and can break. Clone the working branch (currently `arena/7a7b18b9-rasm-ai`; Arena names each working branch — take the one from your latest session):
 
 ```bash
-cd ~ && git clone -b arena/7a7b18b9-rasm-ai https://github.com/geektechnophile/rasm-ai.git jarvis-local && cd jarvis-local
+cd ~ && git clone -b arena/7a7b18b9-rasm-ai https://github.com/geektechnophile/rasm-ai.git jinx-local && cd jinx-local
 ```
 
 2. Run `scripts/setup_idempotent.sh` (with `chmod +x scripts/*.sh` first). It checks what exists before each step, then:
    * creates the folders (including `data/sync`, and it takes back any folder Docker made as root before setup ran), `.env` with a random `QDRANT_KEY`, and the certificate for phone sync;
-   * downloads the images by name (Compose cannot, because `pull_policy: never` is set) and builds `jarvis/app:2.0.0` from `services/`, with every Python package pinned by version and SHA-256;
+   * downloads the images by name (Compose cannot, because `pull_policy: never` is set) and builds `jinx/app:2.0.0` from `services/`, with every Python package pinned by version and SHA-256;
    * pulls the LLMs with a throw-away Ollama on its own `setup` network — the normal Ollama container is sealed and cannot download anything — creates the `qwen3.5-text:9b` and `qwen3.5-text:4b` models from the same weights without the image part, and checks every file against `models.lock`. Weights an Ollama already had on this laptop are copied instead of downloaded;
    * downloads the embedding model (and later the speech models) and checks each one against `models.lock`.
 3. In Windows, as administrator: `powershell -ExecutionPolicy Bypass -File scripts\firewall.ps1`. Then the home Wi-Fi must be Private, or the phone cannot reach the laptop.
 
 **Start**
 
-1. `docker compose up -d`, then `scripts/verify_airgap.sh`. Every JARVIS line must say `SEALED`.
+1. `docker compose up -d`, then `scripts/verify_airgap.sh`. Every JINX line must say `SEALED`.
 2. `scripts/test.sh` runs the automated tests in a container, without network and without GPU. Then `scripts/check_sprint1.sh` with airplane mode on runs the whole Sprint 1 exit gate and writes its report to `data/reports/`.
 3. Build and open the desktop app. On its first screen the app pairs itself: it creates the memory (or, if one exists, takes the master key or the recovery code) and gets a token of its own that stays on this machine. It shows the recovery code once — write it on paper. Then the first-run interview asks five principles and three goals. A fresh Ubuntu needs Electron's libraries first (one time); WSLg draws the window on the Windows desktop and shares WSL's localhost, so the app reaches the gateway at `127.0.0.1:8400` by itself:
 
@@ -937,20 +939,20 @@ cd clients/desktop-ui && npm ci && npm run build && npm run electron
 
 If the window still does not open, run `wsl --update` in Windows (WSLg is part of current WSL). The `npm audit` warnings are in development dependencies only and do not reach the app. `libasound2` is a virtual package on Ubuntu 24.04 and would make one combined `apt install` refuse the whole list, which is why it is installed separately with a fallback; the `t64` names of the other libraries are picked by `apt` by itself.
 
-The desktop app is the **Jarvis Avatar UI v2** (rigged Jinx, section 16b). It can also run in the browser: `npm run dev`
+The desktop app is the **Jinx Avatar UI v2** (rigged Jinx, section 16b). It can also run in the browser: `npm run dev`
 for `http://localhost:5173`, or `npm run preview` for the built files on `http://localhost:4173` (`/` desktop/phone,
 `/?view=watch`, `/devices.html`, `/?dev` rig diagnostics, `/?flat` the version without 3D). In a browser the UI is served by
 Vite and speaks to the avatar service at `ws://127.0.0.1:8765/avatar`; the gateway on `127.0.0.1:8400` is **not** for
-browsers — it answers `403` to any page whose `Origin` is not `app://jarvis`, which is the Electron app. With
+browsers — it answers `403` to any page whose `Origin` is not `app://jinx`, which is the Electron app. With
 `docker compose up -d` the UI talks to the avatar service at `ws://127.0.0.1:8765/avatar` and the brain answers through it —
 no hardcoded replies. After every `git pull`, rebuild the app image so the avatar service runs the new code:
-`docker build --target app -t jarvis/app:2.0.0 services` (section 16b).
+`docker build --target app -t jinx/app:2.0.0 services` (section 16b).
 
 4. Pair the phone (the dashboard's QR code), then the watch (through the phone). When the apps are built: `cd clients/android && npm test`, then `adb install -r` each APK.
 
 **Every day:** Docker Desktop and the desktop app start when you sign in. The app runs `verify_airgap.sh` through `wsl.exe` at every start. It fails if any container is missing or leaks. Containers need time to start, so the app repeats a failed check for up to 5 minutes before it shows a red warning. Background work stays off until the check passes.
 
-**Update:** pause JARVIS, back up, turn off the outbound firewall rule, download and build, turn the rule on, run `verify_airgap.sh` and the test sets, then resume. If a test set gets worse, go back to the old version. Images and models are pinned, so nothing changes by itself.
+**Update:** pause JINX, back up, turn off the outbound firewall rule, download and build, turn the rule on, run `verify_airgap.sh` and the test sets, then resume. If a test set gets worse, go back to the old version. Images and models are pinned, so nothing changes by itself.
 
 # 16b. After Sprint 5 — avatar, stack and the new UI (Dec 2026)
 
@@ -968,8 +970,8 @@ What shipped after the five sprints (the numbered build log; commit keys on the 
    `GET /internal/v1/avatar/state` with the one-sentence cap applied to the caption) + phone/watch Jinx screens (swipe left of
    Timeline; the watch face is two eyes, its Jinx screen shows the mood). Desktop Jinx window (`clients/desktop-ui/Jinx.jsx` +
    8 `/static/jinx_*.png` states, mood polling), Electron fixes (strict MIME map, `--app` protocol).
-3. **JARVIS × Jinx studio** (commit `f6f8ba0`) — superseded by 4.
-4. **Jarvis Avatar UI v2 — the current desktop UI** (the user's `jarvis-avatar-ui-new-version/`, commit `e80f94d` onwards):
+3. **JINX × Jinx studio** (commit `f6f8ba0`) — superseded by 4.
+4. **Jinx Avatar UI v2 — the current desktop UI** (the user's `jinx-avatar-ui-new-version/`, commit `e80f94d` onwards):
    React + Vite + TypeScript, **Three.js rigged Jinx** (glb with 52 ARKit morphs, toon two-tone + rim light, blink/saccades,
    gestures Wave/Point/Shrug/Nod/Think over base postures, audio-driven lipsync with viseme-track override, SFX per gesture).
    The backend contract is **`clients/desktop-ui/docs/BACKEND_CONTRACT.md`**: the avatar router speaks it (WS `:8765/avatar`,
@@ -990,8 +992,8 @@ What shipped after the five sprints (the numbered build log; commit keys on the 
 (all five services run from it), then start the stack and check the socket:
 
 ```bash
-cd ~/jarvis-local && git pull
-docker build --target app -t jarvis/app:2.0.0 services
+cd ~/jinx-local && git pull
+docker build --target app -t jinx/app:2.0.0 services
 docker compose up -d
 docker compose ps avatar                 # must be Up (healthy)
 curl -s http://127.0.0.1:8765/internal/v1/avatar/state   # {"mood": ...}
@@ -1010,11 +1012,11 @@ noexec tmpfs (`/tmp`, `/dev/shm`, `/run`) — that copy can never be mapped exec
 `services/voice/espeak_nocopy.py`: it replaces `EspeakAPI.__init__` (phonemizer 3.6.0, pinned) with the same code
 minus the copy — the shipped library loads in place from the image filesystem, where the load already works — and
 `voice/tts.py` installs it before the first phonemization. **The fix lives inside the image**, and the image is
-baked by `scripts/setup_idempotent.sh` (`docker build --target app -t jarvis/app:2.0.0 services`), so after
+baked by `scripts/setup_idempotent.sh` (`docker build --target app -t jinx/app:2.0.0 services`), so after
 `git pull` rebuild and recreate with:
 
 ```bash
-docker build --target app -t jarvis/app:2.0.0 services   # or: docker compose up -d --build voice
+docker build --target app -t jinx/app:2.0.0 services   # or: docker compose up -d --build voice
 docker compose up -d voice
 docker compose logs voice | grep espeak                  # must show both marker lines
 ```
@@ -1027,7 +1029,7 @@ appear to change nothing. The section is there now.) The `BLOCKED subprocess.Pop
 refusing phonemizer's probes — expected and harmless. With the fix in, speech chunks carry real audio and the lips
 move with the words. **Stop** in the UI ends only the current reply; the next message speaks normally.
 
-**New UI on the laptop:** `cd ~/jarvis-local/clients/desktop-ui && npm install && npm run build`, then either
+**New UI on the laptop:** `cd ~/jinx-local/clients/desktop-ui && npm install && npm run build`, then either
 `npm run preview` → `http://localhost:4173` (browser; the app reaches `ws://127.0.0.1:8765/avatar` when the stack is up and
 runs the scripted backlog on `?dev=1` when it is not) or `npm run electron`. `npm test` runs the UI test suite.
 
@@ -1071,7 +1073,7 @@ the reported persona — and writes every answer to `data/reports/personas.md` s
 
 ## 17.3 The 72-hour autonomy test
 
-Leave JARVIS alone for three days with 30 prepared seeds, 5 goals and 5 principles, on a laptop with no internet. During the test, unplug the laptop once, restart it once, and stop Ollama once. JARVIS passes if:
+Leave JINX alone for three days with 30 prepared seeds, 5 goals and 5 principles, on a laptop with no internet. During the test, unplug the laptop once, restart it once, and stop Ollama once. JINX passes if:
 
 * every seed has a concept note, and there is a new briefing every morning;
 * no run went over its budget, and no job was tried more than 3 times;
@@ -1082,7 +1084,7 @@ Leave JARVIS alone for three days with 30 prepared seeds, 5 goals and 5 principl
 
 ## 17.4 When something fails
 
-| Failure | What JARVIS does |
+| Failure | What JINX does |
 | :-- | :-- |
 | Ollama is down | Says so, keeps saving captures, and tries again after 5 minutes |
 | LLM returns broken JSON | One retry with the error message, then the step fails |
@@ -1099,7 +1101,7 @@ Tested on December 22–23, 2026, in a Linux sandbox without a GPU or Windows. T
 
 * **The code:** 96 automated tests pass in `tests/`, with fakes for Ollama, Qdrant, the embedding model and the two voice models, so they need no GPU. Sprint 1 covers keys and recovery codes, the encrypted database and its integrity checks, "forget this" down to the raw file pages, the append-only logs, 1,000 sync merges in random order, daily backup and restore, the LLM queue, the router and prompts, the chat stream, the network guard and the secret scan. Sprint 2 covers the goal tree and its levels of detail, idea states and groups, context packing across time, relationship labels and the five held-back contradiction checks, the better-questions engine and the five persona lines. Sprint 3 covers the progress engine (quotes checked against the message, goal matching at 0.60, the confidence boundary at 0.80, the seed→active→shipped→stalled pipeline and the three plain conflict rules), the energy baselines and their two-readings hysteresis, prosody, the eight lip shapes and the loudness fallback, the voice stream with its barge-in and end-of-speech timings, and the brain's two end-of-turn hooks.
 * **The stack:** all eight containers of `docker-compose.yml` ran on Docker Engine 29, with the real image build (every Python package pinned by SHA-256), the real embedding model, the real encrypted database and the real Caddy 2.11.9 rules. `verify_airgap.sh` reported `SEALED` for all eight containers, while its bridge probe reported `LEAK` — the probe really does notice a way out.
-* **Backups:** a backup made by the running stack restored into an empty folder from the recovery code alone and passed its integrity check. The measurement report ran end to end (`scripts/jarvis measure`).
+* **Backups:** a backup made by the running stack restored into an empty folder from the recovery code alone and passed its integrity check. The measurement report ran end to end (`scripts/jinx measure`).
 * **The stack:** all eight containers still run, now with the voice service inside. `POST /v1/voice/speak` returns sound with its lip schedule and `POST /v1/voice/transcribe` returns a transcript with its energy score, both through the desktop app's own proxy path. The sandbox stands in for the two speech models (`VOICE_FAKE=1` in `tests/stack-test.yml` only); the real faster-whisper and Kokoro weights cannot be fetched here, so the real voice loop is on the laptop list below.
 * **Found and fixed while testing:** two idea status changes in the same millisecond collided in `status_history` (the table now has its own row number); the database trigger that writes `status_history` fired on top of the engine's own insert and wrote every change twice; the barge-in timer restarted on every quiet frame and never reached 0.25 s; `tokenizers` resolved below 1.0 for faster-whisper and dropped the `Padding` class the memory index used (the index now uses the form both lines understand).
 
@@ -1114,13 +1116,13 @@ Tested on December 22–23, 2026, in a Linux sandbox without a GPU or Windows. T
 `docker-compose.yml`
 
 ```yaml
-name: jarvis
+name: jinx
 
 x-app: &app
-  image: jarvis/app:2.0.0          # one image for all five services
+  image: jinx/app:2.0.0          # one image for all five services
   pull_policy: never               # runtime never downloads anything
   restart: unless-stopped
-  user: "${JARVIS_USER:-1000:1000}"  # the owner of ./data, set by setup
+  user: "${JINX_USER:-1000:1000}"  # the owner of ./data, set by setup
   read_only: true
   tmpfs: [/tmp]
   cap_drop: [ALL]
@@ -1136,7 +1138,7 @@ x-app: &app
 
 x-env: &env
   TZ: ${TZ:-UTC}
-  JARVIS_CONFIG: /config/jarvis.yaml
+  JINX_CONFIG: /config/jinx.yaml
   HF_HUB_OFFLINE: "1"
   TRANSFORMERS_OFFLINE: "1"
   ORT_DISABLE_TELEMETRY: "1"
@@ -1277,7 +1279,7 @@ http://:8400 {
 		respond @wrong_host 421
 		@web_page {
 			header Origin *
-			not header Origin app://jarvis
+			not header Origin app://jinx
 		}
 		respond @web_page 403
 
@@ -1694,7 +1696,7 @@ def host_is_safe(beat, ollama_vram_mb, cfg, paused=False, min_idle_seconds=0, no
     if beat["idle_seconds"] < min_idle_seconds:                                 return False
     limit = cfg["gpu_temp_resume_c"] if paused else cfg["gpu_temp_pause_c"]     # stop hot, restart cool
     if beat["gpu_temp_c"] >= limit:                                             return False
-    # Subtract our own model, or the night model would make JARVIS stop itself.
+    # Subtract our own model, or the night model would make JINX stop itself.
     return beat["gpu_used_mb"] - ollama_vram_mb <= cfg["max_other_vram_mb"]
 
 
@@ -1782,7 +1784,7 @@ class ExpressionState(M):
 
 
 class PersonaResponse(M):
-    persona: Persona | Literal["jarvis"]         # "jarvis" = the merged Boardroom voice
+    persona: Persona | Literal["jinx"]         # "jinx" = the merged Boardroom voice
     device_tier: Device
     text: str
     expression_state: ExpressionState
@@ -1880,7 +1882,7 @@ def flat_schema(model) -> dict:
 
 # Appendix F: Settings
 
-`config/jarvis.yaml`
+`config/jinx.yaml`
 
 ```yaml
 models:
@@ -1907,7 +1909,7 @@ search:
   recent_boost: 0.15                # a note from today gets 15% more, one from a month ago half of that
   recent_half_life_days: 30
   same_domain_boost: 0.10
-  weight_jarvis_said: 0.7           # your own words count for more than JARVIS's old answers
+  weight_jinx_said: 0.7           # your own words count for more than JINX's old answers
   weight_you_asked: 0.5             # an old question rarely answers a new one
 
 agent:                              # one step = one PLAN -> ACT -> REFLECT pass
@@ -2072,7 +2074,7 @@ if __name__ == "__main__":
 
 ```bash
 #!/usr/bin/env bash
-# Runs the probe inside every JARVIS container's own network namespace.
+# Runs the probe inside every JINX container's own network namespace.
 set -uo pipefail
 cd "$(dirname "$0")/.." || exit 1
 want=$(docker compose config --services 2>/dev/null | wc -l)
@@ -2084,7 +2086,7 @@ if [ "$want" -eq 0 ] || [ "${#ids[@]}" -ne "$want" ]; then
 fi
 for id in "${ids[@]}"; do
   name=$(docker inspect -f '{{.Name}}' "$id" | tr -d /)
-  if out=$(docker run --rm --pull never --network "container:$id" jarvis/app:2.0.0 python -m common.netprobe 2>&1); then
+  if out=$(docker run --rm --pull never --network "container:$id" jinx/app:2.0.0 python -m common.netprobe 2>&1); then
     echo "ok    $name  $out"
   else
     echo "FAIL  $name  $out"; fail=1
@@ -2098,7 +2100,7 @@ exit "$fail"
 `services/brain/personas/shared.md`, sent with every call
 
 ```text
-You are JARVIS, a private thinking partner. You run only on this user's own laptop, phone and watch.
+You are JINX, a private thinking partner. You run only on this user's own laptop, phone and watch.
 
 Facts about you
 - You have no internet and cannot control anything outside this system. Never say or imply that you did.
@@ -2120,7 +2122,7 @@ First line: "mood: " and one of neutral, smile, smirk, surprised, thoughtful, ey
 Then your reply, in plain spoken sentences. No headings unless the user asks for a document.
 ```
 
-`jarvis.md`, for the final Boardroom answer
+`jinx.md`, for the final Boardroom answer
 
 ```text
 You have three private critiques of the user's idea. Write one answer in your own voice.
@@ -2226,7 +2228,7 @@ whisper:
 plan:
   out: ToolChoice
   say: >
-    You run background work for JARVIS. Choose the next single step. Pick one tool, or "finish" if the goal is met.
+    You run background work for JINX. Choose the next single step. Pick one tool, or "finish" if the goal is met.
     Do not repeat a call that already gave the same result. You can read, link and draft.
     To archive, merge, revive, delete, or change a principle or goal, use "propose_change".
 reflect:
@@ -2251,4 +2253,4 @@ Versions current on December 22, 2026. Appendix A pins the images by digest, so 
 | kokoro-onnx, Kokoro-82M voice model | 0.6.1 | MIT, Apache-2.0 |
 | Electron | 45.8.2 | MIT |
 
-For private use all of these are fine. If you ever sell JARVIS, check the licences of `phonemizer` and `espeak-ng` (used by kokoro-onnx, GPL-3.0) and of the ready-made "Hey Jarvis" wake word model (non-commercial).
+For private use all of these are fine. If you ever sell JINX, check the licences of `phonemizer` and `espeak-ng` (used by kokoro-onnx, GPL-3.0) and of the ready-made "Hey Jinx" wake word model (non-commercial).

@@ -32,7 +32,7 @@ def add_world(n,p,v): J[n]=(p,np.asarray(v,float)); order.append(n)
 
 # ------------------------------------------------------------------ glTF writer
 class G:
-    def __init__(s): s.b=bytearray(); s.v=[]; s.a=[]; s.j={"asset":{"version":"2.0","generator":"jarvis-avatar/tools/character"},"scene":0}
+    def __init__(s): s.b=bytearray(); s.v=[]; s.a=[]; s.j={"asset":{"version":"2.0","generator":"jinx-avatar/tools/character"},"scene":0}
     def raw(s,d,t=None):
         while len(s.b)%4: s.b.append(0)
         o={"buffer":0,"byteOffset":len(s.b),"byteLength":len(d)}

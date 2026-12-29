@@ -18,7 +18,7 @@ MEMORY = os.environ.get("MEMORY_URL", "http://memory:8000")
 BRAIN = os.environ.get("BRAIN_URL", "http://brain:8000")
 VOICE = os.environ.get("VOICE_URL", "http://voice:8000")
 AGENT = os.environ.get("AGENT_URL", "http://agent:8000")
-ADDRESS = os.environ.get("SYNC_ADDRESS", "jarvis.lan:8444")
+ADDRESS = os.environ.get("SYNC_ADDRESS", "jinx.lan:8444")
 FINGERPRINT = os.environ.get("SYNC_FINGERPRINT", "sha256:" + "0" * 43)
 MAX_BLOB = 20 * 1024 * 1024
 
@@ -39,7 +39,7 @@ def _err(code, message, status=400, retry=False):
 
 def create_app():
     app = FastAPI()
-    store = Store(os.environ.get("JARVIS_SYNC_DB", "/data/sync/sync.db"))
+    store = Store(os.environ.get("JINX_SYNC_DB", "/data/sync/sync.db"))
     client = httpx.Client(timeout=30)
     app.state.store, app.state.client = store, client
 
@@ -245,7 +245,7 @@ def create_app():
         try:
             r = client.post(f"{BRAIN}/internal/v1/llm", json={
                 "messages": [{"role": "user", "content":
-                              "You are JARVIS, a terse private assistant on the owner's phone. "
+                              "You are JINX, a terse private assistant on the owner's phone. "
                               "Answer in one or two sentences.\n\n" + text}],
                 "role": "day", "priority": 2, "max_tokens": 220})
             if r.status_code != 200:

@@ -12,7 +12,7 @@ from voice.lip import shapes_from_timings
 class DemoSTT:
     def transcribe(self, pcm, sample_rate):
         seconds = max(0.3, len(pcm) / 2 / sample_rate)
-        return f"I am talking to JARVIS for {seconds:.0f} seconds.", [("talking", 0.2, 0.6)]
+        return f"I am talking to JINX for {seconds:.0f} seconds.", [("talking", 0.2, 0.6)]
 
 
 class DemoTTS:

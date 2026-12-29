@@ -23,7 +23,7 @@ search:
   recent_boost: 0.15                # a note from today gets 15% more, one from a month ago half of that
   recent_half_life_days: 30
   same_domain_boost: 0.10
-  weight_jarvis_said: 0.7           # your own words count for more than JARVIS's old answers
+  weight_jinx_said: 0.7           # your own words count for more than JINX's old answers
   weight_you_asked: 0.5             # an old question rarely answers a new one
 
 agent:                              # one step = one PLAN -> ACT -> REFLECT pass

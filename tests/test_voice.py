@@ -90,7 +90,7 @@ def test_the_stream_hears_one_utterance_and_speaks_sentences(stack):
             assert end["type"] == "tts.end"
 
 
-def test_talking_over_jarvis_stops_it_at_once(stack):
+def test_talking_over_jinx_stops_it_at_once(stack):
     with client(stack) as app:
         with app.websocket_connect("/v1/voice/stream") as wire:
             wire.send_json({"type": "speak", "text": "this is a long sentence that keeps on going for a while"})

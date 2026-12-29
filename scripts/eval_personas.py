@@ -10,7 +10,7 @@ import json, os, sys, urllib.request
 from pathlib import Path
 
 API = sys.argv[1] if len(sys.argv) > 1 else "http://127.0.0.1:8400"
-TOKEN = os.environ.get("JARVIS_TOKEN", "")   # the device token the CLI printed
+TOKEN = os.environ.get("JINX_TOKEN", "")   # the device token the CLI printed
 cases = json.loads(Path("tests/sets/personas.json").read_text())
 report, passed = ["# Persona test set (section 17.2)", ""], 0
 

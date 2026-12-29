@@ -35,10 +35,10 @@ from common.errors import Fault, fault_from
 from common.service import make_app
 from common.util import now, tokens
 
-log = logging.getLogger("jarvis")
+log = logging.getLogger("jinx")
 REPLIES = {r.__name__: r for r in (c.Critique, c.ToolChoice, c.Reflection, c.ProgressItems, c.SeedCard, c.LinkVerdict,
                                    c.QuestionPack, c.ContradictionVerdict)}
-Personas = Literal["jarvis", "architect", "skeptic", "lateral", "deadpool", "boardroom"]
+Personas = Literal["jinx", "architect", "skeptic", "lateral", "deadpool", "boardroom"]
 # Only a message that sounds like progress is worth one extra model call (section 10.4).
 DECIDE_WORDS = re.compile(
     r"\b(decid|principle|always|never|should|believe|promise|commit|choose|choice|rule|"
@@ -159,7 +159,7 @@ def create_app(ollama_url=None, memory_url=None):
             except Fault as e:
                 log.warning("model: not loaded yet. %s", e.message)
         loading = asyncio.create_task(warm_up())
-        show("locked", "jarvis")
+        show("locked", "jinx")
         yield
         for task in (loading, *running):
             task.cancel()
@@ -234,7 +234,7 @@ def create_app(ollama_url=None, memory_url=None):
                             temperature=plan.temperature, max_tokens=plan.max_tokens)
                 if pushbacks:
                     call.messages.insert(1, {"role": "system", "content":
-                        "JARVIS already checked this against the owner's own principles. Begin with this "
+                        "JINX already checked this against the owner's own principles. Begin with this "
                         "sentence, exactly as written, then answer: " + " ".join(pushbacks)})
                 stripper = MoodStripper()
 

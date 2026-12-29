@@ -1,7 +1,7 @@
 """The Boardroom of One: three silent critiques, then one answer (section 9.1).
 
 The three critics never reach the user. Each one returns a checked Critique (contracts.py);
-the synthesis sees them all and answers in JARVIS's own voice. Everything runs on the one
+the synthesis sees them all and answers in JINX's own voice. Everything runs on the one
 queue, at the user's priority, because the user is waiting.
 """
 import functools, json
@@ -13,7 +13,7 @@ from common.contracts import Critique, flat_schema
 from common.errors import Fault
 
 PERSONAS = ("architect", "skeptic", "lateral")
-TEMPERATURE = {"architect": 0.7, "skeptic": 0.7, "lateral": 0.9, "deadpool": 0.9, "jarvis": 0.7}  # 0.2 is for critiques
+TEMPERATURE = {"architect": 0.7, "skeptic": 0.7, "lateral": 0.9, "deadpool": 0.9, "jinx": 0.7}  # 0.2 is for critiques
 
 
 @functools.cache

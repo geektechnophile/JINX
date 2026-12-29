@@ -36,7 +36,7 @@ def test_install_is_idempotent():
     espeak_nocopy.install()
     espeak_nocopy.install()
     from phonemizer.backend.espeak.api import EspeakAPI
-    assert EspeakAPI._jarvis_in_place is True
+    assert EspeakAPI._jinx_in_place is True
 
 
 def _phonemize(text, lang):

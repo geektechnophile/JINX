@@ -11,8 +11,17 @@ from pathlib import Path
 from common.errors import Fault
 from memory.vault import audit, audit_is_intact, derive, from_recovery_code, open_db, problems
 
-log = logging.getLogger("jarvis")
+log = logging.getLogger("jinx")
 COUNTED = ("thought_seeds", "principles", "messages", "ops", "audit_log")
+
+# One name, in one place: the date is cut out of a backup file by the length of this prefix,
+# so a rename must never again leave a hardcoded offset behind.
+PREFIX = "jinx-"
+DB_NAME = "jinx.db"
+
+
+def backup_name(day):
+    return f"{PREFIX}{day.isoformat()}.db"
 
 
 def check(path, master):
@@ -37,7 +46,7 @@ def make(vault, keep):
     """Writes today's backup, checks it, then removes old ones. A second call on the same day replaces the first."""
     folder = vault.folder / "backups"
     folder.mkdir(exist_ok=True)
-    target = folder / f"jarvis-{date.today().isoformat()}.db"
+    target = folder / backup_name(date.today())
     draft = target.with_suffix(".part")
     draft.unlink(missing_ok=True)
     with vault.tx() as db:
@@ -57,10 +66,10 @@ def make(vault, keep):
 
 def clean_up(folder, daily, weekly):
     """Keeps the newest `daily` backups, plus the newest one of each of the last `weekly` weeks."""
-    files = sorted(folder.glob("jarvis-????-??-??.db"), reverse=True)
+    files = sorted(folder.glob(f"{PREFIX}????-??-??.db"), reverse=True)
     keep, weeks = set(files[:daily]), {}
     for f in files:
-        weeks.setdefault(date.fromisoformat(f.stem[7:]).isocalendar()[:2], f)
+        weeks.setdefault(date.fromisoformat(f.stem[len(PREFIX):]).isocalendar()[:2], f)
     keep |= set(list(weeks.values())[:weekly])
     for f in (old := [f for f in files if f not in keep]):
         f.unlink()
@@ -68,18 +77,18 @@ def clean_up(folder, daily, weekly):
 
 
 def restore(backup, folder, master):
-    """Copies a backup into an EMPTY folder as jarvis.db and checks the copy."""
+    """Copies a backup into an EMPTY folder as jinx.db and checks the copy."""
     folder = Path(folder)
     if folder.exists() and any(folder.iterdir()):
         raise Fault("E_VALIDATION", f"{folder} is not empty. Nothing was changed.")
     check(backup, master)
     folder.mkdir(parents=True, exist_ok=True)
-    draft = folder / "jarvis.part"
+    draft = folder / f"{DB_NAME}.part"
     shutil.copyfile(backup, draft)
     counts = check(draft, master)
     with open(draft, "rb") as f:
         os.fsync(f.fileno())
-    draft.rename(folder / "jarvis.db")
+    draft.rename(folder / DB_NAME)
     return counts
 
 
@@ -87,7 +96,7 @@ def copy(folder, other, keep):
     """Second copy on another drive, compared byte by byte. The other drive is tidied by its own content only, so
     an empty data/backups/ after a new install can never empty it."""
     done = []
-    for f in sorted(Path(folder).glob("jarvis-????-??-??.db")):
+    for f in sorted(Path(folder).glob(f"{PREFIX}????-??-??.db")):
         target = Path(other) / f.name
         if target.exists() and filecmp.cmp(f, target, shallow=False):
             continue
@@ -107,7 +116,7 @@ def copy(folder, other, keep):
 def run_daily(vault, keep, stopping):
     """Looks once a minute, so the first unlock of a day gives that day's backup. Waits longer after a failure."""
     while not stopping.wait(60):
-        today = vault.folder / "backups" / f"jarvis-{date.today().isoformat()}.db"
+        today = vault.folder / "backups" / backup_name(date.today())
         if vault.unlocked and not today.exists():
             try:
                 log.info("backup: %s done", make(vault, keep)["file"])

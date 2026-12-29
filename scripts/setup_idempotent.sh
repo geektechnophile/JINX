@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Prepares this laptop for JARVIS. Run it in Ubuntu (WSL2), as often as you like: it changes only what is missing.
+# Prepares this laptop for JINX. Run it in Ubuntu (WSL2), as often as you like: it changes only what is missing.
 # Needs internet the first time. After that it also works offline.
 set -euo pipefail
 cd "$(dirname "$(readlink -f "$0")")/.."
@@ -11,7 +11,7 @@ warn() { echo "note  $*"; }
 
 # ---------- 1. what is already on this laptop ----------
 [ "$(id -u)" -ne 0 ] || die "Run this as your normal user, without sudo."
-case $PWD in /mnt/?/*) die "This folder is on a Windows drive, where the database is slow and can break. Move it into Linux, for example to ~/ai-space/jarvis-local." ;; esac
+case $PWD in /mnt/?/*) die "This folder is on a Windows drive, where the database is slow and can break. Move it into Linux, for example to ~/ai-space/jinx-local." ;; esac
 for tool in docker curl openssl sha256sum; do command -v "$tool" >/dev/null || die "$tool is missing."; done
 
 engine=$(docker version -f '{{.Server.Version}}' 2>/dev/null) ||
@@ -24,11 +24,11 @@ nvidia_smi=$(command -v nvidia-smi || echo /usr/lib/wsl/lib/nvidia-smi)
 IFS=, read -r gpu driver total used < <("$nvidia_smi" --query-gpu=name,driver_version,memory.total,memory.used --format=csv,noheader,nounits 2>/dev/null | head -1) ||
   die "No NVIDIA GPU found. Install the NVIDIA driver in Windows, not in Ubuntu, then run: wsl --shutdown"
 ok "$gpu, driver$driver, $((total)) MB,$used MB in use"
-[ "$((total))" -ge 7800 ] || warn "This GPU has less than 8 GB. JARVIS will use its smaller model."
+[ "$((total))" -ge 7800 ] || warn "This GPU has less than 8 GB. JINX will use its smaller model."
 [ "$((used))" -le 1000 ] || warn "Other programs already use$used MB of GPU memory. Close them, or the day model will not fit."
 
 if pgrep -x ollama >/dev/null || curl -s -m 2 http://127.0.0.1:11434/ >/dev/null; then
-  warn "Another Ollama is running. JARVIS brings its own. Stop the other one, because both would use the GPU."
+  warn "Another Ollama is running. JINX brings its own. Stop the other one, because both would use the GPU."
 fi
 host_models=                                  # an Ollama in Ubuntu or in Windows may already have the models
 windows_home=$(cd /mnt/c 2>/dev/null && cmd.exe /c 'echo %USERPROFILE%' 2>/dev/null | tr -d '\r' | xargs -r -d '\n' wslpath 2>/dev/null) || true
@@ -63,9 +63,9 @@ if [ ! -f .env ]; then
   (umask 077; cat >.env) <<END
 # Made by setup. Never put this file into Git.
 QDRANT_KEY=$(openssl rand -hex 32)
-JARVIS_USER=$(id -u):$(id -g)
+JINX_USER=$(id -u):$(id -g)
 TZ=$(cat /etc/timezone 2>/dev/null || readlink /etc/localtime | sed 's|.*zoneinfo/||' || echo UTC)
-# Optional: a folder on another drive for a second copy of the backups, for example /mnt/e/JARVIS-backups
+# Optional: a folder on another drive for a second copy of the backups, for example /mnt/e/JINX-backups
 SECOND_BACKUP_DIR=
 END
   new ".env"
@@ -73,8 +73,8 @@ else
   ok ".env"
 fi
 if [ ! -f data/certs/lan.crt ]; then
-  (umask 077; openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -days 3650 -subj "/CN=JARVIS" \
-    -addext "subjectAltName=DNS:jarvis.local" -keyout data/certs/lan.key -out data/certs/lan.crt 2>/dev/null)
+  (umask 077; openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -days 3650 -subj "/CN=JINX" \
+    -addext "subjectAltName=DNS:jinx.local" -keyout data/certs/lan.key -out data/certs/lan.crt 2>/dev/null)
   new "certificate for phone sync"
 else
   ok "certificate for phone sync"
@@ -96,10 +96,10 @@ done
 
 # The image is built again only when something in services/ has changed.
 source=$(cd services && find . -type f -not -path '*/__pycache__/*' -print0 | sort -z | xargs -0 sha256sum | sha256sum | cut -c1-16)
-if [ "$(docker image inspect -f '{{index .Config.Labels "jarvis.source"}}' "$APP" 2>/dev/null)" = "$source" ]; then
+if [ "$(docker image inspect -f '{{index .Config.Labels "jinx.source"}}' "$APP" 2>/dev/null)" = "$source" ]; then
   ok "$APP"
 else
-  docker build --target app --label "jarvis.source=$source" -t "$APP" services
+  docker build --target app --label "jinx.source=$source" -t "$APP" services
   new "$APP"
 fi
 
@@ -123,17 +123,17 @@ while read -r kind path sha url; do
   new "models/$path"
 done <config/models.lock
 
-[ -n "$(docker volume ls -q -f name=jarvis_ollama_models)" ] || space 45
+[ -n "$(docker volume ls -q -f name=jinx_ollama_models)" ] || space 45
 HOST_MODELS=$host_models docker compose -f docker-compose.yml -f docker-compose.setup.yml run --rm fetch
-docker network rm jarvis_setup >/dev/null 2>&1 || true
+docker network rm jinx_setup >/dev/null 2>&1 || true
 
 # ---------- 5. ready ----------
 ok "Secret scan: $(app --network none -v "$PWD/config:/config:ro" "$APP" python -m common.secretscan)"
 cat <<'END'
 
-Everything is in place. From here on JARVIS needs no internet.
+Everything is in place. From here on JINX needs no internet.
   1. In Windows, as administrator:   scripts\firewall.ps1
   2. Start:                          docker compose up -d
   3. Prove that nothing gets out:    scripts/verify_airgap.sh
-  4. Talk to it:                     scripts/jarvis
+  4. Talk to it:                     scripts/jinx
 END

@@ -1,7 +1,7 @@
-# Run, update and check JARVIS
+# Run, update and check JINX
 
 The command-by-command version of "how do I get this running, and how do I take the next commit".
-The design and the reasons are in [`JARVIS-HLD-and-5-Sprint-Plan.md`](JARVIS-HLD-and-5-Sprint-Plan.md);
+The design and the reasons are in [`JINX-HLD-and-5-Sprint-Plan.md`](JINX-HLD-and-5-Sprint-Plan.md);
 this file is only what you type.
 
 Everything runs on one laptop. There is no server to deploy to, no cloud account, and after
@@ -12,14 +12,14 @@ are the three listed below, all on this machine.
 
 | Service | Container | Port | Who talks to it |
 |---|---|---|---|
-| gateway | `jarvis-gateway-1` | `127.0.0.1:8400` | the Electron desktop app only (**not** web pages: `403`) |
-| gateway | `jarvis-gateway-1` | `:8444` (TLS) | the phone and watch on the home Wi-Fi (`/sync/v1/*` only) |
-| avatar | `jarvis-avatar-1` | `:8765` | the Jinx UI in a browser or in Electron (`ws://…/avatar`) |
-| ollama, qdrant | `jarvis-ollama-1`, `jarvis-qdrant-1` | internal | brain, memory |
+| gateway | `jinx-gateway-1` | `127.0.0.1:8400` | the Electron desktop app only (**not** web pages: `403`) |
+| gateway | `jinx-gateway-1` | `:8444` (TLS) | the phone and watch on the home Wi-Fi (`/sync/v1/*` only) |
+| avatar | `jinx-avatar-1` | `:8765` | the Jinx UI in a browser or in Electron (`ws://…/avatar`) |
+| ollama, qdrant | `jinx-ollama-1`, `jinx-qdrant-1` | internal | brain, memory |
 | memory, brain, agent, voice, sync | five containers | internal `:8000` | each other, and the gateway |
 
 State lives in `./data` (never in Git). Model weights are in `./models` and the two named Docker
-volumes `jarvis_ollama_models` / `jarvis_qdrant_index`.
+volumes `jinx_ollama_models` / `jinx_qdrant_index`.
 
 ## 1. First deploy (once)
 
@@ -36,8 +36,8 @@ volumes `jarvis_ollama_models` / `jarvis_qdrant_index`.
 **Steps**
 
 ```bash
-cd ~ && git clone -b <branch> https://github.com/geektechnophile/rasm-ai.git jarvis-local
-cd jarvis-local
+cd ~ && git clone -b <branch> https://github.com/geektechnophile/rasm-ai.git jinx-local
+cd jinx-local
 chmod +x scripts/*.sh
 ./scripts/setup_idempotent.sh      # first run needs internet
 ```
@@ -45,9 +45,9 @@ chmod +x scripts/*.sh
 The setup script is idempotent — run it as often as you like, it only changes what is missing:
 
 1. creates `data/{agent,backups,blobs,certs,cli,sync,workspace}`, `.env` (random `QDRANT_KEY`,
-   `JARVIS_USER=uid:gid`, `TZ`, optional `SECOND_BACKUP_DIR`) and the phone-sync certificate;
+   `JINX_USER=uid:gid`, `TZ`, optional `SECOND_BACKUP_DIR`) and the phone-sync certificate;
    it also takes back any `data/` folder Docker made as root before setup ran;
-2. pulls the pinned images and builds `jarvis/app:2.0.0` from `services/` (one image, six services),
+2. pulls the pinned images and builds `jinx/app:2.0.0` from `services/` (one image, six services),
    every Python package pinned by version and SHA-256;
 3. downloads the LLMs through a throw-away Ollama on its own `setup` network and creates
    `qwen3.5-text:9b` / `:4b` and `gpt-oss:20b`, copying weights an existing Ollama already had;
@@ -65,16 +65,16 @@ powershell -ExecutionPolicy Bypass -File scripts\firewall.ps1
 ```bash
 docker compose up -d                 # start; waits for ollama, then the rest
 scripts/verify_airgap.sh             # every line must say SEALED
-scripts/jarvis                       # talk on the command line; first run creates the memory
+scripts/jinx                       # talk on the command line; first run creates the memory
 docker compose ps                    # every service Up, healthy ones (healthy)
-docker compose logs -f --tail=100    # all logs; Ctrl-C leaves JARVIS running
+docker compose logs -f --tail=100    # all logs; Ctrl-C leaves JINX running
 docker compose logs -f sync          # one service
 docker compose restart sync          # bounce one service
 docker compose stop                  # stop, keep everything
 docker compose down                  # remove containers; data/, data/sync, volumes stay
 ```
 
-`scripts/jarvis` is the console before the desktop app: `ask "…"`, `idea "…"`, `principle "…"`,
+`scripts/jinx` is the console before the desktop app: `ask "…"`, `idea "…"`, `principle "…"`,
 `find "…"`, `backup`, `status`, `measure`, `lock`. The first run prints your recovery code once —
 write it on paper; without it a backup cannot be opened on another computer.
 
@@ -85,7 +85,7 @@ missing (a crash-loop is the usual reason: `docker compose ps` shows `Restarting
 
 The UI is `clients/desktop-ui` — a Vite/React app that talks to the avatar service over one
 WebSocket, `ws://127.0.0.1:8765/avatar`. It never needs the gateway, and the gateway never serves
-web pages: Caddy answers `403` to any request whose `Origin` is not `app://jarvis`.
+web pages: Caddy answers `403` to any request whose `Origin` is not `app://jinx`.
 
 **In a browser (fastest, good for development)**
 
@@ -150,30 +150,30 @@ docker compose up -d
 
 # 4. prove it
 docker compose ps                          # all Up; healthy ones (healthy)
-scripts/verify_airgap.sh                   # every JARVIS line SEALED
+scripts/verify_airgap.sh                   # every JINX line SEALED
 curl -s http://127.0.0.1:8765/internal/v1/avatar/state
 scripts/test.sh                            # optional: the automated tests, offline
 ```
 
 Rules of thumb:
 
-- **`setup_idempotent.sh` is the update step.** It rebuilds `jarvis/app:2.0.0` only when something
+- **`setup_idempotent.sh` is the update step.** It rebuilds `jinx/app:2.0.0` only when something
   under `services/` changed (a hash label on the image decides), and it repairs `data/` folders
   that are not yours.
 - **One image, six services.** After a rebuild, services keep running the old image until they are
   recreated: `docker compose up -d` recreates a service only when its config or image changed. If
-  you rebuilt the image by hand (`docker build --target app -t jarvis/app:2.0.0 services`), follow
+  you rebuilt the image by hand (`docker build --target app -t jinx/app:2.0.0 services`), follow
   with `docker compose up -d --force-recreate`.
 - **A crash-looping or "Running but wrong" container needs `--force-recreate`.** Bind mounts are
   fixed when a container is created: a container made while `data/sync` was missing keeps that
   mount forever. `docker compose up -d --force-recreate sync` is the cure.
 - **The UI updates itself.** `npm run dev` picks up source changes live; after a
   `package-lock.json` change run `npm install` again; for Electron, `npm run build` again.
-- **Take a backup before a big jump** (`scripts/jarvis backup`), or at least know the restore:
+- **Take a backup before a big jump** (`scripts/jinx backup`), or at least know the restore:
   `scripts/restore.sh` tests the newest backup in an empty folder,
   `scripts/restore.sh --replace <file>` puts it back and keeps the old memory in `data/before-<time>/`.
 - **Never `docker compose down -v`** unless you want to re-download the models: `-v` deletes
-  `jarvis_ollama_models` and `jarvis_qdrant_index`.
+  `jinx_ollama_models` and `jinx_qdrant_index`.
 
 **Roll back**
 
@@ -186,21 +186,54 @@ docker compose up -d --force-recreate
 `data/` is untouched by a rollback; a schema written by a newer version is why you keep a backup
 before updating.
 
-## 5. When something is wrong
+## 5. Coming from the old name (JARVIS → JINX)
+
+The product was renamed on 2026-12-29. Everything that carried the old name in a path, a container
+or a volume changed with it, so an installation made before that date needs one script:
+
+```bash
+git fetch origin <branch> && git merge --ff-only FETCH_HEAD
+scripts/migrate_to_jinx.sh --dry-run     # see every step first; nothing is changed
+./scripts/migrate_to_jinx.sh             # keeps memory, backups, models, the search index
+```
+
+What it does, in this order: `docker compose -p jarvis down` (the old containers and network belong
+to the old project name), `data/jarvis.db` → `data/jinx.db` (with `-wal` and `-shm`),
+`data/backups/jarvis-*.db` → `jinx-*.db` (the prefix is what the code looks for, so old backups are
+otherwise invisible), `JARVIS_USER` → `JINX_USER` in `.env`, a fresh phone certificate (the old one
+names `jarvis.local` in its subject), then `jarvis_ollama_models` → `jinx_ollama_models` and
+`jarvis_qdrant_index` → `jinx_qdrant_index` — Docker cannot rename a volume, so it is **copied**
+(needs free space equal to its size; `--skip-volumes` instead re-downloads the models), and finally
+`setup_idempotent.sh`, `docker compose up -d`.
+
+Nothing is deleted. The old volumes, the old image and `data/certs.jarvis-backup` stay until you
+have checked the new stack and remove them yourself:
+
+```bash
+scripts/jinx                     # the same key and recovery code still open the memory
+scripts/verify_airgap.sh         # every JINX line SEALED
+docker volume rm jarvis_ollama_models jarvis_qdrant_index
+docker image rm jarvis/app:2.0.0
+```
+
+If you set `SECOND_BACKUP_DIR`, the copy on that drive keeps its old `jarvis-*.db` names; the next
+backup adds a `jinx-*.db` beside them, and the old ones can be deleted by hand.
+
+## 6. When something is wrong
 
 | Symptom | Cause | Fix |
 |---|---|---|
 | `error while interpolating … QDRANT_KEY is missing a value` | `.env` does not exist yet | `./scripts/setup_idempotent.sh` (or `cp` the `.env` it writes) |
 | `sync` crash-loops: `unable to open database file` | `data/sync` is missing or not yours, or the container predates the repair | `ls -ld data` (must be yours) → `sudo chown -R "$(id -u):$(id -g)" data/sync` → `docker compose up -d --force-recreate sync` |
 | A container says `Restarting` while `up -d` said everything is fine | it is crash-looping; `up -d` reports the container, not the process | `docker compose logs --tail=50 <service>` |
-| `jarvis-avatar-1` is `(unhealthy)` | its health probe asks the wrong port (fixed in `c6da5fa`: `HEALTH_PORT=8765` + `/healthz`) | pull and `docker compose up -d --build` |
+| `jinx-avatar-1` is `(unhealthy)` | its health probe asks the wrong port (fixed in `c6da5fa`: `HEALTH_PORT=8765` + `/healthz`) | pull and `docker compose up -d --build` |
 | A code change does not appear | old image, or old container | `./scripts/setup_idempotent.sh && docker compose up -d --force-recreate <service>` |
 | Browser: `This site can't be reached` on `:5173` | `npm run dev` is not running on this machine | start it in `clients/desktop-ui`; check `curl -I http://127.0.0.1:5173` |
 | Browser: `npm run dev` fails on Node | apt ships Node 18, Vite 8 needs 20.19+/22.12+ | `nvm install 22`, then `npm install` again |
 | Browser: UI loads but she never answers | the avatar service is unreachable from the page | `curl -s http://127.0.0.1:8765/internal/v1/avatar/state`; `docker compose logs -f avatar` |
-| `http://127.0.0.1:8400` gives `403` in a browser | by design: that port is the Electron app's API (`Origin: app://jarvis`) | use `http://localhost:5173` for the browser UI |
-| `verify_airgap.sh` prints `FAIL … 1.1.1.1` | a network with a route out, or the Windows Firewall rule is missing | `scripts/verify_airgap.sh` again after the firewall rule; check `docker network inspect jarvis_core` |
-| Ollama runs out of VRAM / the night model will not fit | another model is loaded, or WSL has too little RAM | `scripts/jarvis status`; close other GPU programs; `.wslconfig` `memory=22GB` |
+| `http://127.0.0.1:8400` gives `403` in a browser | by design: that port is the Electron app's API (`Origin: app://jinx`) | use `http://localhost:5173` for the browser UI |
+| `verify_airgap.sh` prints `FAIL … 1.1.1.1` | a network with a route out, or the Windows Firewall rule is missing | `scripts/verify_airgap.sh` again after the firewall rule; check `docker network inspect jinx_core` |
+| Ollama runs out of VRAM / the night model will not fit | another model is loaded, or WSL has too little RAM | `scripts/jinx status`; close other GPU programs; `.wslconfig` `memory=22GB` |
 
 Logs are the first stop in every case: `docker compose logs --tail=100 <service>`. Containers log
 JSON to Docker (`10m` × `5` files per service), and nothing in this stack writes to the network.

@@ -92,7 +92,7 @@ SMART_REPLIES = {
                "Fix that list first, then build the simple version and keep it only if it survives.",
     "lateral": "mood: surprised\nWhat if the invoice app is not an app, but a weekly email that writes itself? "
                "Try the smallest strange version first: it may beat the big one.",
-    "jarvis": "mood: smile\nStart with the smallest version that does the job, and put a date on it. "
+    "jinx": "mood: smile\nStart with the smallest version that does the job, and put a date on it. "
               "I wrote the idea down; bring me the trade-off when you want the Boardroom.",
 }
 
@@ -173,7 +173,7 @@ def smart_reply(messages):
         return '{"point": "Nobody wrote down what happens on failure.", "why": "No error path was planned.", "severity": 3}'
     if "Role: The Lateral Thinker" in system:
         return '{"point": "Try the strange small version first.", "why": "A weekly email may beat the app.", "severity": 2}'
-    return SMART_REPLIES["jarvis"]
+    return SMART_REPLIES["jinx"]
 
 
 class FakeOllama:

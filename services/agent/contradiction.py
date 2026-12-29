@@ -1,7 +1,7 @@
 """The contradiction detector (section 8.7) and the Deadpool review (section 8.2).
 
 The pipeline is five fixed steps: the 8 closest principles at 0.45, the LLM judges each
-pair, code keeps only "contradicts" at 0.70 with both quotes real, JARVIS answers with the
+pair, code keeps only "contradicts" at 0.70 with both quotes real, JINX answers with the
 date and the owner's exact words, and the owner chooses. The same pair is never raised
 twice unless the principle changes — the UNIQUE constraint in `contradictions` is the rule.
 """
@@ -47,7 +47,7 @@ def _quoted(quote, source):
 
 
 def check(store, llm, events, statement, *, subject_type="message", subject_id=None):
-    """One statement through all five steps. Returns the pushbacks JARVIS should say."""
+    """One statement through all five steps. Returns the pushbacks JINX should say."""
     pairs = find_pairs(store, statement)
     raised = []
     for pair in pairs:

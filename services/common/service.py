@@ -3,7 +3,7 @@ import contextlib, importlib, logging, sys
 
 from common.netguard import install_network_guard
 
-log = logging.getLogger("jarvis")
+log = logging.getLogger("jinx")
 
 
 def run(target):

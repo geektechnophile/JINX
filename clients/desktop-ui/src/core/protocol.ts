@@ -4,7 +4,7 @@ export const EMOTIONS = ['neutral', 'happy', 'sad', 'excited', 'angry', 'confuse
 export const POSTURES = ['standing', 'sitting', 'sleeping', 'walking', 'leaning', 'bending', 'turning'] as const;
 export const GESTURES = ['wave', 'openPalms', 'handOnHip', 'offerRight', 'offerLeft', 'handOnHeart', 'shrug', 'countThree', 'beatBoth', 'beatRight', 'pointViewer', 'raiseFinger', 'coverMouth', 'celebrate', 'fists', 'chop', 'explain', 'pointUp', 'pointRight', 'disagree', 'agree', 'bigSize', 'weigh', 'stopPalm', 'pinch', 'chinTouch', 'bow', 'stretch', 'cupEar', 'crossArms'] as const;
 export const VISEMES = ['sil', 'MBP', 'FV', 'TH', 'DD', 'SS', 'SH', 'KK', 'RR', 'EE', 'EH', 'AA', 'OH', 'UU'] as const;
-export const PERSONAS = ['jarvis', 'architect', 'skeptic', 'lateral', 'deadpool'] as const;
+export const PERSONAS = ['jinx', 'architect', 'skeptic', 'lateral', 'deadpool'] as const;
 /** Voice catalog ids — keep in sync with CATALOG in services/voice/voices.py. */
 export const VOICES = ['en_male_michael', 'en_in_warm', 'en_in_bright', 'en_in_calm',
   'hi_warm', 'hi_bright', 'hi_calm', 'te_warm', 'te_bright', 'te_calm'] as const;

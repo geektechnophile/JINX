@@ -10,7 +10,7 @@ MOODS = ("neutral", "smile", "smirk", "surprised", "thoughtful", "eye_roll")
 
 # persona: (eyes, ears, lips, blinks per minute, lip movement range, ears tilted by, gaze wanders)
 PERSONA = {
-    "jarvis":    ("neutral", "idle", "rest", 12, 1.0, 0, False),
+    "jinx":    ("neutral", "idle", "rest", 12, 1.0, 0, False),
     "architect": ("neutral", "idle", "rest", 12, 1.0, 0, False),
     "skeptic":   ("squint_asym", "tilt", "rest", 10, 1.0, 8, False),
     "lateral":   ("wide", "pulse", "rest", 18, 1.2, 0, True),
@@ -34,9 +34,9 @@ STATE_FACE = {                             # transient states, what they change
 }
 
 
-def face(persona="jarvis", mood=None, state="idle"):
+def face(persona="jinx", mood=None, state="idle"):
     """ExpressionState plus the numbers the 60fps renderer animates with."""
-    eyes, ears, lips, blinks, lip_range, tilt, wander = PERSONA.get(persona, PERSONA["jarvis"])
+    eyes, ears, lips, blinks, lip_range, tilt, wander = PERSONA.get(persona, PERSONA["jinx"])
     if mood in MOOD_FACE:
         eyes, lips = _two(MOOD_FACE[mood], eyes, lips)
     style = {"blink_rate": blinks, "lip_range": lip_range, "ear_tilt_deg": tilt, "gaze_wander": wander,

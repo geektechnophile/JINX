@@ -6,7 +6,7 @@ export interface Settings {
   persona: Persona;
   voiceId: Voice;
 }
-export const DEFAULTS: Settings = { volume: .9, muted: false, captions: true, motion: 'full', emotion: 1, quality: 'auto', mic: 'hold', sleepMinutes: 5, framing: 'auto', cameraMoves: true, keepHistory: true, persona: 'jarvis', voiceId: 'en_male_michael' };
+export const DEFAULTS: Settings = { volume: .9, muted: false, captions: true, motion: 'full', emotion: 1, quality: 'auto', mic: 'hold', sleepMinutes: 5, framing: 'auto', cameraMoves: true, keepHistory: true, persona: 'jinx', voiceId: 'en_male_michael' };
 export const MOTION: Record<Settings['motion'], number> = { full: 1, calm: .55, reduced: .15 };
 /** Stored data can be old or edited by hand, so every field is checked. */
 export function readSettings(raw: string | null, reducedMotion: boolean): Settings {

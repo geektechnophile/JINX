@@ -3,15 +3,15 @@ import { DEFAULTS, readSettings } from '../src/core/settings';
 import { VOICES } from '../src/core/protocol';
 
 describe('settings', () => {
-  it('defaults to the jarvis persona', () => {
-    expect(DEFAULTS.persona).toBe('jarvis');
-    expect(readSettings(null, false).persona).toBe('jarvis');
+  it('defaults to the jinx persona', () => {
+    expect(DEFAULTS.persona).toBe('jinx');
+    expect(readSettings(null, false).persona).toBe('jinx');
   });
 
   it('accepts known personas and rejects edited ones', () => {
     expect(readSettings(JSON.stringify({ persona: 'deadpool' }), false).persona).toBe('deadpool');
-    expect(readSettings(JSON.stringify({ persona: 'clown' }), false).persona).toBe('jarvis');
-    expect(readSettings('not json', false).persona).toBe('jarvis');
+    expect(readSettings(JSON.stringify({ persona: 'clown' }), false).persona).toBe('jinx');
+    expect(readSettings('not json', false).persona).toBe('jinx');
   });
 
   it('defaults to the classic voice', () => {

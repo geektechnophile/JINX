@@ -71,7 +71,7 @@ test("offline the queue only grows; on reconnection it replays with zero loss", 
     return { json: async () => ({ rev: 7, results: served[served.length - 1].edits.map((e) => ({ id: e.id, status: "accepted" })),
                                  blobs_confirmed: [] }) };
   };
-  const client = new SyncClient({ url: "https://jarvis.lan:8444", device: "watch-1", fetcher });
+  const client = new SyncClient({ url: "https://jinx.lan:8444", device: "watch-1", fetcher });
   client.capture("first", null);
   client.capture("second", null);
   assert.equal((await client.sync()).offline, true);

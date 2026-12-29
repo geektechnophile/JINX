@@ -48,7 +48,7 @@ Every message is JSON: `{ "v": 1, "sessionId": "abc", "seq": 12, "ts": 176640000
 | `userSpeechEnd` | `durationMs`, optional `audio: {mime, base64}` (16 kHz mono s16le PCM). Transcribe `audio` and answer it; send the transcript back as `transcript` |
 | `cancel` | `reason`: voice, button, keyboard. Stop the model and speech; send nothing more for that reply |
 | `playback` | `replyId, index, phase`: started or finished |
-| `persona` | `persona`: jarvis, architect, skeptic, lateral, deadpool — who answers the next turns |
+| `persona` | `persona`: jinx, architect, skeptic, lateral, deadpool — who answers the next turns |
 | `voice` | `voice`: a voice catalog id (services/voice/voices.py) — who speaks the next turns. Unknown ids fall back to the default voice |
 | `clearData` | none |
 

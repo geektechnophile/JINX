@@ -9,14 +9,14 @@ from dataclasses import dataclass, field
 from brain.ollama import ModelFault
 from common.errors import Fault
 
-log = logging.getLogger("jarvis")
+log = logging.getLogger("jinx")
 
 
 @dataclass
 class Call:
     messages: list                        # an empty list only loads the model
     priority: int = 0
-    role: str = "day"                     # an entry of "models" in jarvis.yaml: day, night or small
+    role: str = "day"                     # an entry of "models" in jinx.yaml: day, night or small
     temperature: float = 0.7
     max_tokens: int = 700                 # generated tokens, thinking included
     seconds: float = 120                  # time limit once it runs; waiting in the queue does not count

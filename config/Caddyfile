@@ -12,7 +12,7 @@ http://:8400 {
 		respond @wrong_host 421
 		@web_page {
 			header Origin *
-			not header Origin app://jarvis
+			not header Origin app://jinx
 		}
 		respond @web_page 403
 
