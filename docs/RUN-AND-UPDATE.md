@@ -81,6 +81,24 @@ write it on paper; without it a backup cannot be opened on another computer.
 Only the gateway and the avatar publish ports. If `verify_airgap.sh` prints `FAIL`, a container is
 missing (a crash-loop is the usual reason: `docker compose ps` shows `Restarting`).
 
+### A smaller install: chat only
+
+The seven containers are not all needed to talk. `memory`, `brain`, `voice`, `avatar` and `gateway`
+are the conversation; `agent` is the background work (jobs, dreams, nudges) and `sync` is the phone.
+If the laptop is short of memory, start the five:
+
+```bash
+docker compose up -d memory brain voice avatar gateway
+docker compose stop agent sync        # after a full start, the same thing
+docker compose start agent sync       # bring them back
+```
+
+Nothing else has to change: the brain reports the agent as a missing dependency (it says so, it does
+not block), and the avatar, the CLI and the desktop app keep working. Compose *profiles* were the
+obvious way to do this and are deliberately not used: a profile cannot subtract from the default
+set, so `docker compose up -d` would silently start a different stack for a fresh clone than for an
+existing one. Naming the services is explicit, works the same for everyone, and is one line.
+
 ## 3. The avatar UI
 
 The UI is `clients/desktop-ui` — a Vite/React app that talks to the avatar service over one
