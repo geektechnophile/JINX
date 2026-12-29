@@ -1,6 +1,13 @@
+# One model per card, not one per role. A 20B does not fit in 8 GB: it always ends up partly on
+# the CPU, and loading it evicts the day model, so the dream cycle paid for the switch twice a
+# night. "night" is therefore the same weights with a different temperature of thought, and the
+# 20B is kept as "heavy", for a machine with 12 GB or more: point night.name at it to go back.
+# Two roles that share a name must share num_ctx: ollama reloads the model when the context
+# changes, which costs seconds every time the lanes alternate (common/modules.py checks this).
 models:
   day:      {name: "qwen3.5-text:9b", num_ctx: 8192, think: false}  # setup makes the "-text" models: no image part
-  night:    {name: "gpt-oss:20b", num_ctx: 16384, think: "low"}
+  night:    {name: "qwen3.5-text:9b", num_ctx: 8192, think: "low"}
+  heavy:    {name: "gpt-oss:20b", num_ctx: 8192, think: "low"}      # opt-in: needs about 12 GB of VRAM
   small:    {name: "qwen3.5-text:4b", num_ctx: 8192, think: false}  # used when "day" does not fit on the GPU
   embed:    {name: "bge-small-en-v1.5", dim: 384, max_tokens: 512, device: cpu}
   stt:      {name: "small.en", compute_type: int8, device: cpu, threads: 6}

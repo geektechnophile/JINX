@@ -1,0 +1,80 @@
+# Refactor and performance plan
+
+Thirty-seven changes, four groups, in the order they are safe to land. Every row has the
+reason it exists and the thing that proves it worked, so "improved" never has to be taken on
+trust. Effort: **S** half a day, **M** one to three days, **L** more than three.
+
+Status legend: `[x]` done and pushed, `[~]` partly done (the row says what is left), `[ ]` not started.
+
+## A. Structure and modularity
+
+| # | Change | Benefit | Effort | Status |
+|---|---|---|---|---|
+| A1 | Split `common/` into `jinx-contract` (wire models only) and `jinx-runtime` (app factory, netguard, secretscan, health, config) | the schema has one home; a runtime change cannot drag domain models along | M | `[ ]` next, together with D1–D6 |
+| A2 | `module.yaml` for every module: provides, requires, data, policy, health | the stack describes itself; docs, health gating and the CLI come from it | S | `[x]` |
+| A3 | Resolver: provider check, policy check, one context size per model; refused at startup | a wrong shape is a message naming the file to edit, not a 500 later | M | `[x]` |
+| A4 | `modules:` binding block in `config/jinx.yaml` + `provider: fake` for every port | provider swap by config; tests and demos need no GPU | M | `[ ]` |
+| A5 | Promote the four existing registries (`TOOLS`, `voices.CATALOG`, router roles, `SHAPE_VISEME`) to Protocols | a new tool or voice engine is a new file, not an edit at every call site | M | `[ ]` |
+| A6 | Compose profiles (`devices`, `heavy`) | chat-only install: less RAM, fewer containers | S | `[ ]` |
+| A7 | pydantic → JSON Schema → generated `protocol.ts` | kills the hand-mirrored enum lists; drift becomes a build error | M | `[ ]` |
+| A8 | Contract test matrix: every provider against every port | replacing Kokoro or the embedder cannot silently break chat | M | `[ ]` |
+
+## B. Performance and VRAM
+
+| # | Change | Benefit | Effort | Status |
+|---|---|---|---|---|
+| B1 | `OLLAMA_KV_CACHE_TYPE=q8_0`, `OLLAMA_FLASH_ATTENTION=1` | −0.6 GB at 8k context, −1.2 GB at 16k | S | `[x]` |
+| B2 | One `num_ctx` per model, checked (`common/modules.py`) | a model is never reloaded because two roles disagree about its context | S | `[~]` guard landed; further ctx cuts wait for B5 (the boardroom shares the day model) |
+| B3 | `night` uses the day weights; the 20B becomes the opt-in `heavy` role and leaves `models.lock` | removes a 12.5 GB model that cannot fit; no eviction twice a night | S | `[x]` |
+| B4 | Residency broker (`jinx-vram`): roles, fits-or-smaller, release after idle, never evict priority 0 | one config for 8 GB and 12 GB machines; the GPU goes back to games | M | `[ ]` |
+| B5 | Boardroom 4 calls → 1 structured + 1 synthesis | −60% prefill, −40–50% latency on decision turns | M | `[ ]` |
+| B6 | Structure calls (routing, tools, progress, mood) on `small` | the big model is reserved for prose | S | `[ ]` |
+| B7 | Streaming voice path: stream from the brain, cut sentences, overlap TTS | first audio roughly 2.4 s → 0.9 s; cancel becomes instant | L | `[ ]` |
+| B8 | Prompt prefix discipline (`num_keep`, identical bytes across boardroom calls) | cached prefill actually hits | S | `[ ]` |
+| B9 | Greeting and filler wavs cached at boot | instant presence, zero model cost | S | `[ ]` |
+| B10 | Bounded audio clips, freed on the UI's `playback` command and on expiry | flat RSS instead of growth for the container's whole life | S | `[x]` |
+| B11 | Compiled memory context per session, invalidated by a write version | one fewer round trip per turn, deterministic prompts | M | `[ ]` |
+| B12 | Embedding cache by chunk hash | a re-index stops re-embedding the corpus | S | `[ ]` |
+| B13 | Qdrant scalar int8, `always_ram: true` | 4× less vector RAM | S | `[ ]` |
+| B14 | TTS cache keyed by (voice, text hash) | repeats ~300 ms → ~5 ms | S | `[ ]` |
+| B15 | SQLite WAL, `synchronous=NORMAL`, `busy_timeout`, one writer per database | fewer stalls, no `database is locked` | S | `[ ]` |
+
+## C. Stability
+
+| # | Change | Benefit | Effort | Status |
+|---|---|---|---|---|
+| C1 | `ladder` module: per-port fallbacks (brain→small, memory→SQLite FTS, voice→captions, avatar→text) | degradation instead of 500s, and the user is told | M | `[ ]` |
+| C2 | One breaker for every dependency (generalise `agent.breaker`) | a dead dependency cannot stall a turn | S | `[ ]` |
+| C3 | Ready = own health **and** dependencies healthy | orchestration stops lying about `Up` | S | `[ ]` |
+| C4 | Disk guard: under 2 GB, memory is read-only and the dream cycle pauses | no silent write failures on a full disk | S | `[ ]` |
+| C5 | `scripts/jinx verify`: sqlite integrity, Qdrant rows vs database, model hashes | corruption and drift are found before they are data loss | M | `[ ]` |
+| C6 | Deterministic replay (LLM answers keyed by prompt hash) + prompt-budget gate in CI | prompt creep and regressions caught with no GPU | M | `[ ]` |
+| C7 | 24 h soak test asserting flat RSS and VRAM | leaks are found by the machine, not the user | M | `[ ]` |
+| C8 | Turn record (`data/metrics.jsonl`) + `scripts/jinx doctor` | every number in this table becomes checkable | S | `[x]` |
+
+## D. Reusable packages
+
+| # | Package | Benefit | Effort | Status |
+|---|---|---|---|---|
+| D1 | `jinx-vram` (residency broker) | usable by any Ollama app | M | `[ ]` |
+| D2 | `jinx-ladder` (fallbacks, breaker) | usable by any multi-service app | M | `[ ]` |
+| D3 | `jinx-speech` (chunker, wav+viseme, cache) | usable by any voice UI | M | `[ ]` |
+| D4 | `jinx-guard` (host_guard as a library) | usable by any background-GPU workload | S | `[ ]` |
+| D5 | `jinx-observe` (the recorder and doctor, packaged) | diagnostics without the product | S | `[ ]` |
+| D6 | `jinx-testkit` (fakes, contract helpers) | makes A8 and C6 cheap | S | `[ ]` |
+
+The rule that keeps D honest: a package in `packages/` may not import from `services/`.
+
+## Waves
+
+| Wave | Contents | Why here |
+|---|---|---|
+| 0 | C8, B1, B10 | config-only or tiny, reversible, and they produce the baseline |
+| 1 | A1, A2, A3, A4, A5, B2, B3 | the structure, plus the two VRAM decisions |
+| 2 | B5, B6, B8, B9, B11, B12, B13, B14, B15 | each has its own metric; independent |
+| 3 | B7, C1, C2, C3, C4, C5 | streaming touches the voice path; the ladder needs A2/A3 |
+| 4 | A6, A7, A8, C6, C7, D1–D6 | protects everything above from regressing |
+
+Progress so far: wave 0 complete; from wave 1, A2, A3, B2 (guard) and B3 are in. A1 moved to
+wave 1's end because the package split (D1–D6) will touch the same imports; doing it twice
+would be churn for no benefit.

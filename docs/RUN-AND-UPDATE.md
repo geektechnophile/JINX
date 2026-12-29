@@ -268,7 +268,8 @@ backup adds a `jinx-*.db` beside them, and the old ones can be deleted by hand.
 | Browser: UI loads but she never answers | the avatar service is unreachable from the page | `curl -s http://127.0.0.1:8765/internal/v1/avatar/state`; `docker compose logs -f avatar` |
 | `http://127.0.0.1:8400` gives `403` in a browser | by design: that port is the Electron app's API (`Origin: app://jinx`) | use `http://localhost:5173` for the browser UI |
 | `verify_airgap.sh` prints `FAIL … 1.1.1.1` | a network with a route out, or the Windows Firewall rule is missing | `scripts/verify_airgap.sh` again after the firewall rule; check `docker network inspect jinx_core` |
-| Ollama runs out of VRAM / the night model will not fit | another model is loaded, or WSL has too little RAM | `scripts/jinx status`; close other GPU programs; `.wslconfig` `memory=22GB` |
+| Ollama runs out of VRAM / the night model will not fit | another model is loaded, or WSL has too little RAM | `scripts/jinx doctor`; close other GPU programs; `.wslconfig` `memory=22GB` |
+| The dream cycle used to want a 20B model | it cannot fit in 8 GB, and loading it evicted the day model, so the switch cost seconds twice a night. `models.night` is the day weights with `think: low` | nothing to do. On 12 GB or more, point `models.night.name` at `models.heavy` (`gpt-oss:20b`), put its line back in `config/models.lock`, and run `scripts/fetch_llms.sh` |
 
 Logs are the first stop in every case: `docker compose logs --tail=100 <service>`. Containers log
 JSON to Docker (`10m` × `5` files per service), and nothing in this stack writes to the network.
