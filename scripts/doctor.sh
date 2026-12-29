@@ -23,7 +23,7 @@ say "1. The stack"
 if [ -z "$running" ]; then
   warn "nothing is running. Start it with: docker compose up -d"
 else
-  docker compose ps --format 'table {{.Service}}\t{{.Status}}' 2>/dev/null | sed 's/^/  /'
+  docker compose ps --format 'table {{.Service}}\t{{.Status}}' 2>/dev/null | sed 's/^/  /' || true
 fi
 
 say "2. Models and the GPU"
@@ -73,7 +73,7 @@ fi
 say "3. What the containers use"
 if [ -n "$running" ]; then
   docker stats --no-stream --format 'table {{.Name}}\t{{.MemUsage}}\t{{.CPUPerc}}' 2>/dev/null |
-    awk 'NR == 1 || /jinx-/' | sed 's/^/  /'
+    awk 'NR == 1 || /jinx-/' | sed 's/^/  /' || true
   if [ -n "$avatar_id" ]; then
     app --network "container:$avatar_id" "$APP" python - <<'PY' | sed 's/^/  /'
 import json
@@ -93,7 +93,7 @@ say "4. Disk"
 row "$(df -h . | tail -1 | awk '{print "free on this disk: " $4 " of " $2 " (" $5 " used)"}')"
 free_mb=$(df -BM --output=avail . | tail -1 | tr -dc 0-9)
 row "images, containers and volumes:"
-docker system df 2>/dev/null | sed 's/^/    /'
+docker system df 2>/dev/null | sed 's/^/    /' || true
 sizes=$(docker system df -v 2>/dev/null | awk '/VOLUME NAME/{p = 1; next} p && NF && $1 ~ /jinx_|jarvis_/' || true)
 [ -n "$sizes" ] && printf '%s\n' "$sizes" | sed 's/^/    /'
 if [ "$free_mb" -lt 2048 ]; then
