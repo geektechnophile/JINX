@@ -254,3 +254,25 @@ def test_the_quantization_knob_is_in_the_config_and_can_be_turned_off(stack):
                   quantize=False)
     assert quiet.quantize is False
     quiet._quantize("ideas")                       # a no-op, and it does not raise
+
+
+def test_an_unknown_table_is_refused_not_crashed(stack):
+    """`types` comes from the agent, which builds it from a model's answer. A table that does not
+    exist used to be a KeyError and a 500; it is a 422 that names the tables that do."""
+    r = stack.http.post(f"{stack.memory.url}/internal/v1/search", json={"text": "anything", "types": ["passwords"]})
+    assert r.status_code == 422, r.text
+    assert "passwords" in r.json()["error"]["message"]
+    assert "thought_seeds" in r.json()["error"]["message"]
+
+
+def test_the_tables_that_do_exist_are_searchable(stack):
+    for table in ("thought_seeds", "messages", "principles"):
+        r = stack.http.post(f"{stack.memory.url}/internal/v1/search", json={"text": "anything", "types": [table]})
+        assert r.status_code == 200, (table, r.text)
+
+
+def test_a_page_size_is_clamped_and_zero_is_refused(stack):
+    url = f"{stack.memory.url}/internal/v1/search"
+    assert stack.http.post(url, json={"text": "x", "limit": 0}).status_code == 422
+    r = stack.http.post(url, json={"text": "x", "limit": 5000})
+    assert r.status_code == 200 and len(r.json()) <= 50

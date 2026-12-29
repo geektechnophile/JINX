@@ -18,11 +18,36 @@ from memory import index as c_index
 import memory.agent_store as agent_store
 from memory.agent_store import iso
 from memory.index import Embedder, Index
-from memory.search import MEMORY, Search
+from memory.search import DETAILS, MEMORY, Search
 from memory.vault import Vault, audit, device_for, from_recovery_code, problems as db_problems, to_recovery_code
 
 Text = Annotated[str, Field(min_length=1, max_length=40_000, pattern=r"\S")]
 Status = Literal["seed", "active", "stalled", "shipped"]          # "archived" needs an approved proposal
+
+# What a caller may ask to search. These names go into SQL through memory.store, so the list is
+# closed here: an unknown table is a 422 that names it, not a KeyError five frames down.
+SEARCHABLE = tuple(DETAILS)          # exactly the tables the index and the word index can answer for
+
+
+def _entities(value) -> tuple:
+    """The tables a search may read, or E_VALIDATION naming the one that does not exist."""
+    if not isinstance(value, (list, tuple)) or not value:
+        raise Fault("E_VALIDATION", f"types: give a list from {', '.join(SEARCHABLE)}")
+    if bad := [v for v in value if v not in SEARCHABLE]:
+        raise Fault("E_VALIDATION", f"types: {', '.join(map(str, bad))} is not searchable "
+                                    f"(the tables are {', '.join(SEARCHABLE)})")
+    return tuple(value)
+
+
+def _limit(value, ceiling=50) -> int:
+    """A page size the database can answer. Beyond the ceiling is clamped, below one refused."""
+    try:
+        number = int(value)
+    except (TypeError, ValueError):
+        raise Fault("E_VALIDATION", "limit: give a whole number") from None
+    if number < 1:
+        raise Fault("E_VALIDATION", "limit: at least 1")
+    return min(number, ceiling)
 
 
 class Unlock(M):
@@ -583,8 +608,8 @@ def create_app(data="/data", models="/models", qdrant_url=None, embed=None):
         """
         from starlette.concurrency import run_in_threadpool
 
-        entities = body.get("entities", ["principles"])
-        limit = body.get("limit", 8)
+        entities = _entities(body.get("entities", ["principles"]))
+        limit = _limit(body.get("limit", 8))
 
         async def by_meaning():
             from memory.search import QUERY_PREFIX
@@ -623,8 +648,8 @@ def create_app(data="/data", models="/models", qdrant_url=None, embed=None):
     @app.post("/internal/v1/search")
     def internal_search(body: dict, response: Response):
         """What the agent may read, by meaning (section 8.5 read tools)."""
-        results, complete = search.find(body["text"], tuple(body.get("types", ["thought_seeds"])),
-                                        body.get("limit", 8), 400)
+        results, complete = search.find(body["text"], _entities(body.get("types", ["thought_seeds"])),
+                                        _limit(body.get("limit", 8)), 400)
         response.headers["x-ladder"] = "meaning" if complete else "words"
         if not complete:
             response.headers["x-degraded"] = "meaning"      # the answer is real, just wordier
