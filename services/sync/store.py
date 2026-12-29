@@ -33,12 +33,20 @@ class Store:
             os.makedirs(folder, exist_ok=True)
             self.db = sqlite3.connect(path, check_same_thread=False)
         except (OSError, sqlite3.Error) as exc:
-            # The usual cause: Docker made data/sync itself, as root, before setup did, so this
-            # container (which runs as you) cannot write in it. Say what to do, not just the error.
+            # Two causes look identical from sqlite: the folder is not this container's to write in,
+            # or the container holds a stale mount of a folder that has since been fixed. Report what
+            # this container can actually see, so the next person does not have to guess.
+            try:
+                seen = f"mode {oct(os.stat(folder).st_mode & 0o777)}"
+            except OSError:
+                seen = "missing"
             raise RuntimeError(
-                f"cannot open the sync database {path}: {exc}. The folder {folder} must belong to "
-                "the user the containers run as. On the laptop: sudo chown -R \"$(id -u):$(id -g)\" "
-                "data/sync, then docker compose up -d sync (or rerun scripts/setup_idempotent.sh)."
+                f"cannot open the sync database {path}: {exc}. This container runs as "
+                f"uid={os.geteuid()} gid={os.getegid()} and sees {folder} as {seen}, "
+                f"{'writable' if os.access(folder, os.W_OK) else 'not writable'} for it. "
+                "If it is not writable, on the laptop: sudo chown -R \"$(id -u):$(id -g)\" data/sync. "
+                "If it is writable, this container is holding an old mount: "
+                "docker compose up -d --force-recreate sync."
             ) from exc
         self.path = path
         self.db.row_factory = sqlite3.Row
