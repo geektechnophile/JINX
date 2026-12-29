@@ -336,10 +336,10 @@ def create_app(ollama_url=None, memory_url=None):
                 lines.put_nowait({"type": "end", "response": response.model_dump(), "style": style, "stats": {
                     **turn}})
             except Fault as e:
-                lines.put_nowait({"type": "error", **e.body()})
+                lines.put_nowait(e.event())
             except Exception as e:
                 log.exception("brain crashed")
-                lines.put_nowait({"type": "error", **Fault("E_INTERNAL", "The brain hit an unexpected error.").body()})
+                lines.put_nowait(Fault("E_INTERNAL", "The brain hit an unexpected error.").event())
             finally:                               # also after a stop: what was already said stays in the conversation
                 with contextlib.suppress(Fault):
                     await save()

@@ -153,7 +153,7 @@ def create_app(stt=None, tts=None, memory_url=None):
                 await ws.send_json({"type": "tts.chunk", **body})
                 await ws.send_json({"type": "tts.end"})
             except Fault as e:
-                await ws.send_json({"type": "error", **e.body()})
+                await ws.send_json(e.event())
 
         try:
             while True:
@@ -178,7 +178,7 @@ def create_app(stt=None, tts=None, memory_url=None):
                         try:
                             result = await transcribe_body(bytes(ear.pcm))
                         except Fault as e:
-                            await ws.send_json({"type": "error", **e.body()})
+                            await ws.send_json(e.event())
                             ear.reset()
                             continue
                         ear.reset()
@@ -198,7 +198,7 @@ def create_app(stt=None, tts=None, memory_url=None):
                         try:
                             result = await transcribe_body(bytes(ear.pcm))
                         except Fault as e:
-                            await ws.send_json({"type": "error", **e.body()})
+                            await ws.send_json(e.event())
                             ear.reset()
                             continue
                         ear.reset()

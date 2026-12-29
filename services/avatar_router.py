@@ -456,13 +456,26 @@ async def get_state(_: Request):
                          "phrases": len(router.speech)})
 
 
+# Who may fetch a clip. The router listens on loopback only, behind Caddy, and the pages that play
+# a clip are the desktop app and the phone on the LAN. A wildcard would let any web page a person
+# has open read the sound, and the sound is the household's voice.
+ALLOWED_ORIGINS = ("app://jinx", "https://jinx.local", "http://localhost:5173", "http://127.0.0.1:5173")
+
+
+def _origin_headers(request: Request) -> dict:
+    """Echo the caller's Origin only when it is one of ours; always say that the answer varies."""
+    origin = request.headers.get("origin", "")
+    headers = {"Vary": "Origin"}
+    if origin in ALLOWED_ORIGINS:
+        headers["Access-Control-Allow-Origin"] = origin
+    return headers
+
+
 async def get_audio(request: Request):
     data = router.audio.get(request.path_params["id"])     # None when it expired
     if not data:
-        return JSONResponse({"error": "gone"}, 404)
-    # The UI runs on another port (vite preview / electron): it must be allowed to fetch the sound.
-    return Response(content=data, media_type="audio/wav",
-                    headers={"Access-Control-Allow-Origin": "*"})
+        return JSONResponse({"error": "gone"}, 404, headers=_origin_headers(request))
+    return Response(content=data, media_type="audio/wav", headers=_origin_headers(request))
 
 
 async def healthz(_: Request):
@@ -480,4 +493,11 @@ app = Starlette(lifespan=lifespan, routes=[
 
 if __name__ == "__main__":
     import uvicorn
-    uvicorn.run(app, host=HOST, port=PORT, log_level="warning")
+    from jinx_runtime import logs, settings
+
+    found = settings.load()                 # AVATAR_HOST/PORT are part of the typed schema
+    logs.setup("avatar")
+    # Same graceful shutdown as the five services: uvicorn stops accepting, then gives the open
+    # WebSocket sessions and the in-flight clip five seconds to finish before the process exits.
+    uvicorn.run(app, host=found.avatar_host, port=found.avatar_port, loop="asyncio", access_log=False,
+                log_level="warning", server_header=False, timeout_graceful_shutdown=5)

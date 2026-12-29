@@ -24,8 +24,30 @@ class Fault(Exception):
         self.code, self.message = code, message
         self.status, self.retry = CODES[code]
 
-    def body(self):
-        return {"error": {"code": self.code, "message": self.message, "retry": self.retry}}
+    def body(self, instance=None, request_id=None):
+        """The problem document. Additive: `error` is unchanged, the standard members come beside it."""
+        problem = {
+            "type": "about:blank",                 # no public registry of these codes exists yet
+            "title": self.code,
+            "status": self.status,
+            "detail": self.message,
+            "error": {"code": self.code, "message": self.message, "retry": self.retry},
+        }
+        if instance:
+            problem["instance"] = instance
+        if request_id:
+            problem["request_id"] = request_id     # the line in the log that has the traceback
+        return problem
+
+
+    def event(self, kind="error"):
+        """The same fault as a stream or websocket event: `{"type": "error", "error": {...}}`.
+
+        A problem document has a member called `type`, and a JINX stream event uses `type` for the
+        name of the event. Splatting the one into the other silently renamed every error to
+        "about:blank", which the reader then waited on forever. So streams go through here.
+        """
+        return {"type": kind, "error": {"code": self.code, "message": self.message, "retry": self.retry}}
 
 
 def fault_from(response):

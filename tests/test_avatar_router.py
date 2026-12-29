@@ -202,13 +202,31 @@ def test_the_health_probe_answers_on_the_router_port():
     assert "/healthz" in {getattr(r, "path", "") for r in ar.app.routes}
 
 
-def test_audio_is_served_with_cors():
+def _audio_request(clip="x", origin=""):
+    """A request as Starlette hands it over: the path parameter and the Origin header, nothing else."""
+    return type("R", (), {"path_params": {"id": clip}, "headers": {"origin": origin} if origin else {}})()
+
+
+def test_audio_is_served_to_our_own_pages():
     ar.router.audio.put("x", b"RIFFdata")
-    req = type("R", (), {"path_params": {"id": "x"}})()
-    resp = asyncio.run(ar.get_audio(req))
-    ar.router.audio.free_all()
-    assert resp.headers["access-control-allow-origin"] == "*"
-    assert resp.media_type == "audio/wav"
+    try:
+        resp = asyncio.run(ar.get_audio(_audio_request(origin="app://jinx")))
+        assert resp.headers["access-control-allow-origin"] == "app://jinx"
+        assert resp.headers["vary"] == "Origin"
+        assert resp.media_type == "audio/wav"
+    finally:
+        ar.router.audio.free_all()
+
+
+def test_another_website_may_not_read_the_sound():
+    """The wildcard used to let any page a person had open fetch a clip of the household's voice."""
+    ar.router.audio.put("y", b"RIFFdata")
+    try:
+        resp = asyncio.run(ar.get_audio(_audio_request(clip="y", origin="https://example.com")))
+        assert "access-control-allow-origin" not in resp.headers
+        assert resp.headers["vary"] == "Origin"
+    finally:
+        ar.router.audio.free_all()
 
 
 def test_microphone_audio_is_transcribed_and_answered():

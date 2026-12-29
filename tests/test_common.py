@@ -30,7 +30,15 @@ def test_the_scan_finds_cloud_keys_and_banned_packages(tmp_path, monkeypatch):
 # ---------- errors and helpers ----------
 def test_every_error_has_its_place_and_keeps_its_words_out():
     fault = Fault("E_BUSY", "try again")
-    assert fault.status == 503 and fault.retry and fault.body() == {"error": {"code": "E_BUSY", "message": "try again", "retry": True}}
+    assert fault.status == 503 and fault.retry
+    # The body is an RFC 9457 problem document with the old shape kept inside it, so a client written
+    # before the change keeps reading `error`, and anything that speaks HTTP sees the standard members.
+    assert fault.body() == {"type": "about:blank", "title": "E_BUSY", "status": 503, "detail": "try again",
+                            "error": {"code": "E_BUSY", "message": "try again", "retry": True}}
+    assert fault.body(instance="/v1/x", request_id="abc")["instance"] == "/v1/x"
+    # A stream event calls the name of the event "type", so it is built by event(), never by a splat
+    # of the problem document: a splat would rename the event to "about:blank".
+    assert fault.event() == {"type": "error", "error": {"code": "E_BUSY", "message": "try again", "retry": True}}
     response = httpx.Response(422, json={"error": {"code": "E_VALIDATION", "message": "bad"}}, request=httpx.Request("GET", "http://memory/x"))
     assert fault_from(response).code == "E_VALIDATION"
     response = httpx.Response(500, text="oops", request=httpx.Request("GET", "http://memory/x"))
