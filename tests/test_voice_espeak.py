@@ -4,13 +4,22 @@ The sealed containers cannot execute files from tmpfs, so phonemizer's temp copy
 load. All wrappers and the Telugu synthesizer share one in-place instance, so voices must
 never leak from one into the next phonemization.
 """
+import shutil
 import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT), str(ROOT / "services")]
 
+import pytest                                                      # noqa: E402
+
 from voice import espeak_nocopy                                     # noqa: E402
+
+# espeak-ng is a system library (apt: espeak-ng, plus the espeakng-loader wheel). A machine
+# without it cannot phonemize at all, so these tests skip there instead of failing: the failure
+# said "ModuleNotFoundError", which is a missing package, not a broken synthesizer.
+pytestmark = pytest.mark.skipif(
+    shutil.which("espeak-ng") is None and not shutil.which("espeak"), reason="espeak-ng is not installed")
 
 
 def test_espeak_loads_in_place_and_phonemizes(monkeypatch):

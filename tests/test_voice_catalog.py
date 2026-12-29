@@ -3,11 +3,14 @@
 The ids mirror VOICES in clients/desktop-ui/src/core/protocol.ts — UI_IDS below is the
 tripwire: change one side and one of the suites goes red.
 """
+import shutil
 import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT), str(ROOT / "services")]
+
+import pytest                                                        # noqa: E402
 
 from fakes import FakeSTT, FakeTTS                                   # noqa: E402
 from voice import voices                                             # noqa: E402
@@ -51,6 +54,8 @@ def test_an_unknown_voice_falls_back_to_the_default():
     assert r.status_code == 200 and tts.calls[-1][1] == {}          # the plain default voice
 
 
+@pytest.mark.skipif(shutil.which("espeak-ng") is None and not shutil.which("espeak"),
+                    reason="espeak-ng is not installed: a Telugu clip cannot be made without it")
 def test_the_voice_service_speaks_a_catalog_voice_end_to_end():
     """Telugu through the HTTP surface: real espeak audio, loudness lips, no timings claimed."""
     from fastapi.testclient import TestClient

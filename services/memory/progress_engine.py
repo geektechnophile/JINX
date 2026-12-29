@@ -94,6 +94,16 @@ def sweep_stalled(db, days=14):
 
 
 # ---------- conflicts between work and personal goals: plain rules only ----------
+def clock():
+    """Today, in the one place the rules read it, so a test can hold a day still.
+
+    These rules are about a week and a fortnight. A test that hard-codes the dates it inserts passes
+    in the month it was written and fails for everyone after, which is how two of them spent a year
+    red. The rules ask here; the tests say what day it is.
+    """
+    return datetime.now(timezone.utc)
+
+
 def find_conflicts(db, cfg):
     rules = cfg["progress"]["conflicts"]
     found = _late_work_vs_recovery(db, rules) + _deadline_clash(db, rules) + _one_sided_fortnight(db, rules)
@@ -160,7 +170,7 @@ def _one_sided_fortnight(db, rules):
 
 
 def _since(days):
-    return (datetime.now(timezone.utc) - timedelta(days=days)).strftime("%Y-%m-%dT%H:%M:%S.000Z")
+    return (clock() - timedelta(days=days)).strftime("%Y-%m-%dT%H:%M:%S.000Z")
 
 
 # ---------- the Idea-to-Action Scoreboard ----------
@@ -210,7 +220,7 @@ def save_sample(db, at, wpm, pause_share, pitch_sd):
 
 def energy_baseline(db, cfg):
     e = cfg["energy"]
-    since = (datetime.now(timezone.utc) - timedelta(days=e["baseline_days"])).strftime("%Y-%m-%dT%H:%M:%S.000Z")
+    since = (clock() - timedelta(days=e["baseline_days"])).strftime("%Y-%m-%dT%H:%M:%S.000Z")
     rows = [dict(r) for r in db.execute("SELECT wpm, pause_share, pitch_sd FROM energy_samples "
                                         "WHERE at >= ? ORDER BY at DESC", (since,))]
     if len(rows) < e["min_samples"]:

@@ -146,7 +146,10 @@ class Vault:
             db = open_db(self.path, derive(master, "db"))
             healthy = db.execute("PRAGMA quick_check(1)").fetchone()[0] == "ok"
             version = db.execute("SELECT max(version) FROM schema_migrations").fetchone()[0]
-        except sql.DatabaseError as e:
+        except (sql.DatabaseError, MemoryError) as e:
+            # A flipped bit can make SQLCipher ask for a page it will never get, and it answers that
+            # with MemoryError rather than a DatabaseError. A damaged file is a damaged file: it must
+            # reach E_DAMAGED with the name of the last backup, not a MemoryError and a 500.
             healthy, wrong_key = False, "not a database" in str(e)
         if not healthy or version != SCHEMA_VERSION:
             if db is not None:
