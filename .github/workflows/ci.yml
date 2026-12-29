@@ -45,7 +45,11 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
-        with: { python-version: "3.11", cache: pip, cache-dependency-path: "services/requirements*.txt" }
+        with: { python-version: "3.11" }
+      # No pip cache, deliberately: the two installs below use --no-cache-dir because that is what
+      # the Dockerfile does, so there is nothing to keep. setup-python's built-in cache failed in
+      # its post step on two runs in a row while every test passed - a false red, which is the one
+      # thing a gate must never be.
       # espeak-ng is a system library the voice service phonemizes with; the suite skips those
       # tests when it is absent, and runs them here.
       - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends espeak-ng
