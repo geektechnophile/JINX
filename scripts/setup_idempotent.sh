@@ -40,7 +40,14 @@ ram=$(awk '/MemTotal/ {print int($2 / 1048576 + 0.5)}' /proc/meminfo)
 [ "$ram" -ge 20 ] || warn "WSL has only $ram GB of memory. The night model needs more: set memory=22GB in .wslconfig (section 2 of the design)."
 
 # ---------- 2. folders, .env and the certificate for phone sync ----------
-mkdir -p data/{agent,backups,blobs,certs,cli,workspace} models
+# sync/ must be here as well: it is the folder the sync service mounts, and Docker would otherwise
+# create it itself, as root, the first time `docker compose up` runs. The services run as you, so
+# such a folder leaves the sync unable to write its database ("unable to open database file").
+mkdir -p data/{agent,backups,blobs,certs,cli,sync,workspace} models
+for folder in data data/agent data/sync; do          # the folders a service writes into must be yours
+  [ -w "$folder" ] ||
+    die "$folder is not writable by $(id -un). Docker made it as root before setup ran. Fix: sudo chown -R $(id -u):$(id -g) $folder, then run setup again."
+done
 chmod 700 data
 if [ ! -f .env ]; then
   (umask 077; cat >.env) <<END

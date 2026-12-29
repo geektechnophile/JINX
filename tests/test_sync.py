@@ -280,6 +280,25 @@ def test_pull_converges_devices(synced):
     assert [e["value"] for e in pulled["edits"]] == ["from the watch"]   # the phone converges
 
 
+# ---- the folder the database lives in ----
+
+def test_a_folder_this_user_cannot_write_says_how_to_fix_it(tmp_path):
+    """Docker once made data/sync itself, as root, and the service crash-looped with sqlite's
+    bare "unable to open database file". The message must name the folder and the fix."""
+    if os.geteuid() == 0:
+        pytest.skip("root can write anywhere, so the folder cannot be made unwritable")
+    folder = tmp_path / "sync"
+    folder.mkdir(mode=0o500)
+    with pytest.raises(RuntimeError, match=r"data/sync.*chown|chown.*data/sync"):
+        store_mod.Store(str(folder / "sync.db"))
+    folder.chmod(0o700)
+
+
+def test_the_store_makes_its_folder_when_it_is_missing(tmp_path):
+    store = store_mod.Store(str(tmp_path / "made" / "on" / "the" / "way" / "sync.db"))
+    assert store.db.execute("SELECT COUNT(*) AS n FROM devices").fetchone()["n"] == 0
+
+
 # ---- the exit gate of Sprint 5: three devices offline, zero loss ----
 
 def test_exit_gate_three_devices_offline(synced):

@@ -165,6 +165,7 @@ swap=8GB
     ├── cli/                    # Key and token for the command line, encrypted by Windows
     ├── blobs/                  # Encrypted audio
     ├── agent/                  # Encrypted run checkpoints
+    ├── sync/                   # Pairing codes, device-token hashes, the per-field clocks, the edit log
     ├── workspace/              # Drafts you chose to export
     ├── certs/                  # Certificate for phone sync
     └── backups/                # Encrypted backups
@@ -1217,7 +1218,7 @@ services:
     <<: *app
     command: ["python", "-m", "sync"]
     environment: *env
-    volumes: ["./config:/config:ro"]
+    volumes: ["./config:/config:ro", "./data/sync:/data/sync"]   # setup makes this folder, so it is yours
     depends_on: [memory]
 
 networks:

@@ -28,9 +28,19 @@ def sha256_hex(data: bytes) -> str:
 
 class Store:
     def __init__(self, path="/data/sync/sync.db"):
-        os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
+        folder = os.path.dirname(path) or "."
+        try:
+            os.makedirs(folder, exist_ok=True)
+            self.db = sqlite3.connect(path, check_same_thread=False)
+        except (OSError, sqlite3.Error) as exc:
+            # The usual cause: Docker made data/sync itself, as root, before setup did, so this
+            # container (which runs as you) cannot write in it. Say what to do, not just the error.
+            raise RuntimeError(
+                f"cannot open the sync database {path}: {exc}. The folder {folder} must belong to "
+                "the user the containers run as. On the laptop: sudo chown -R \"$(id -u):$(id -g)\" "
+                "data/sync, then docker compose up -d sync (or rerun scripts/setup_idempotent.sh)."
+            ) from exc
         self.path = path
-        self.db = sqlite3.connect(path, check_same_thread=False)
         self.db.row_factory = sqlite3.Row
         self.db.executescript("""
             CREATE TABLE IF NOT EXISTS devices (

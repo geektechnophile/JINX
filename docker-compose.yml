@@ -118,7 +118,7 @@ services:
     <<: *app
     command: ["python", "-m", "sync"]
     environment: *env
-    volumes: ["./config:/config:ro", "./data/sync:/data/sync"]
+    volumes: ["./config:/config:ro", "./data/sync:/data/sync"]   # setup makes it; it must belong to you
     depends_on: [memory]
 
 networks:
