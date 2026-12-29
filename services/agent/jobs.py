@@ -9,6 +9,7 @@ import os
 import time
 from datetime import datetime, timedelta, timezone
 
+import jinx_guard as guard
 from agent.graph import BUDGETS, Runner
 
 RETRY_1, RETRY_2 = 30, 300                        # seconds (section 8.4)
@@ -30,6 +31,7 @@ class Agent:
         self.store, self.llm, self.events = store, llm, events
         self.data_dir = data_dir
         self.heartbeat = None                     # from the desktop app, forwarded by the brain
+        self.guard_limits = None                  # overrides, if a deployment wants its own numbers
 
     # ---------- the pause switch (section 8.1): stays off after a restart ----------
     @property
@@ -51,26 +53,12 @@ class Agent:
         self.heartbeat = dict(payload, at=iso())
 
     def host_is_safe(self, now=None):
-        h = self.heartbeat
-        if not h:
-            return False
-        try:
-            beat = datetime.fromisoformat(h["at"].replace("Z", "+00:00"))
-        except Exception:
-            return False
-        if (now or _now()) - beat > timedelta(seconds=30):
-            return False
-        if not h.get("on_ac"):
-            return False
-        gpu = h.get("gpu_temp_c")
-        if gpu is not None and gpu >= 83:
-            return False
-        if gpu is not None and h.get("_cooling") and gpu >= 75:
-            return False
-        used = h.get("gpu_used_mb")
-        if used is not None and used > 1500:
-            return False
-        return True
+        """The rules live in jinx_guard; the agent only remembers the last report it was given."""
+        return guard.safe_to_work(self.heartbeat, now=now, limits=self.guard_limits)
+
+    def host_guard_reason(self, now=None):
+        """Why background work is waiting, in one line, for the doctor and the logs."""
+        return guard.why_not(self.heartbeat, now=now, limits=self.guard_limits)
 
     def busy_with_owner(self):
         """Background jobs wait until 2 minutes after the owner's last message (8.2)."""

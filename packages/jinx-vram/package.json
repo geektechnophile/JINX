@@ -1,0 +1,9 @@
+{
+ "name": "jinx-vram",
+ "module": "jinx_vram",
+ "version": "2.0.0",
+ "description": "Residency broker for one GPU shared by several model roles: fits-or-smaller, never evict, release after idle.",
+ "imports": [],
+ "depends": [],
+ "tagline": "one card, several roles, one decision"
+}

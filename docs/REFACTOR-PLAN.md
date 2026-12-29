@@ -56,14 +56,18 @@ Status legend: `[x]` done and pushed, `[~]` partly done (the row says what is le
 
 | # | Package | Benefit | Effort | Status |
 |---|---|---|---|---|
-| D1 | `jinx-vram` (residency broker) | usable by any Ollama app | M | `[ ]` |
-| D2 | `jinx-ladder` (fallbacks, breaker) | usable by any multi-service app | M | `[ ]` |
-| D3 | `jinx-speech` (chunker, wav+viseme, cache) | usable by any voice UI | M | `[ ]` |
-| D4 | `jinx-guard` (host_guard as a library) | usable by any background-GPU workload | S | `[ ]` |
-| D5 | `jinx-observe` (the recorder and doctor, packaged) | diagnostics without the product | S | `[ ]` |
-| D6 | `jinx-testkit` (fakes, contract helpers) | makes A8 and C6 cheap | S | `[ ]` |
+| D1 | `jinx-vram` (residency broker) | usable by any Ollama app | M | `[x]` `packages/jinx-vram` ships `services/jinx_vram` (the B4 broker) as an installable tree; `scripts/build_packages.py` stages it and fails if the module ever imports a service |
+| D2 | `jinx-ladder` (fallbacks, breaker) | usable by any multi-service app | M | `[x]` `packages/jinx-ladder` ships `services/jinx_ladder` (C1's ladders); `jinx_runtime.breaker` stays in the core |
+| D3 | `jinx-speech` (chunker, wav+viseme, cache) | usable by any voice UI | M | `[x]` `services/jinx_speech` now owns `wav_bytes`, `lips_to_visemes`, `parse_speech_chunk`, `AudioClips` and `SpeechCache`; the avatar imports them (B9's warm-up and B10's bounds ride along), so the speech half of a voice UI exists without the avatar |
+| D4 | `jinx-guard` (host_guard as a library) | usable by any background-GPU workload | S | `[x]` `services/jinx_guard` is the section 8.4 rules as `safe_to_work`/`why_not` with the limits as an argument; the agent keeps only the last heartbeat and calls it, and `Agent.host_guard_reason()` says why work is waiting |
+| D5 | `jinx-observe` (the recorder and doctor, packaged) | diagnostics without the product | S | `[x]` `services/jinx_observe` reads the metrics file into the numbers a person wants (turns, first-word p50/p95, prompt size, model swaps, word-only searches) and `python -m jinx_observe` prints them; `scripts/doctor.sh` §5 now runs that instead of its own inline parser |
+| D6 | `jinx-testkit` (fakes, contract helpers) | makes A8 and C6 cheap | S | `[x]` `packages/jinx-testkit` ships `services/jinx_testkit` (Replay, Budget, and the fake providers behind `modules.*: fake`) |
 
-The rule that keeps D honest: a package in `packages/` may not import from `services/`.
+The rule that keeps D honest: a package in `packages/` may not import from `services/`. It is
+enforced, not just written down: `scripts/build_packages.py --check` parses each module and fails on
+an import of a service, and `tests/test_packages.py` stages the six trees into `dist/packages/` and
+imports the standalone ones with `services/` off the path. `jinx_runtime`, `jinx_contract` and
+`jinx_cli` are the core a package may depend on; they are not published on their own.
 
 ## Waves
 
@@ -77,9 +81,9 @@ The rule that keeps D honest: a package in `packages/` may not import from `serv
 
 Progress: wave 0 and wave 1 complete except A4/A5 (providers and Protocols). From wave 2, B1–B3,
 Wave 2 is complete: B1–B15 are all in. From wave 3, C2, C3, C4
-Wave 3 is complete: C1–C8 are in. Wave 4 is untouched apart from A6 being re-scoped (see its row).
+Wave 3 is complete: C1–C8 are in. Wave 4 is complete: A4–A8 and D1–D6 are in.
 
-Every landed change is proven by a test in the suite: 236 pass, 9 fail for reasons of this
+Every landed change is proven by a test in the suite: 247 pass, 9 fail for reasons of this
 sandbox (no espeak-ng, two `MemoryError` cases) exactly as before the refactor started.
 
 B7 keeps the wire protocol at v1: the brain grew an *internal* route (`/internal/v1/llm/stream`),

@@ -1,0 +1,14 @@
+{
+ "name": "jinx-testkit",
+ "module": "jinx_testkit",
+ "version": "2.0.0",
+ "description": "Recorded prompts, a token budget gate, and fake providers for every port \u2014 the suite without a GPU.",
+ "imports": [
+  "jinx_runtime",
+  "numpy"
+ ],
+ "depends": [
+  "jinx-runtime"
+ ],
+ "tagline": "tests that need no model"
+}

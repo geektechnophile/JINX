@@ -1,0 +1,8 @@
+{
+ "name": "jinx-guard",
+ "module": "jinx_guard",
+ "version": "2.0.0",
+ "description": "Is the laptop free, cool and on mains? The host guard as one function, for any background workload.",
+ "imports": [],
+ "depends": []
+}

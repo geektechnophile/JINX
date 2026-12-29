@@ -1,0 +1,9 @@
+{
+ "name": "jinx-ladder",
+ "module": "jinx_ladder",
+ "version": "2.0.0",
+ "description": "Per-port fallback ladders: try the strong answer, keep the weaker one, and say which one spoke.",
+ "imports": [],
+ "depends": [],
+ "tagline": "degrade, never fail silently"
+}

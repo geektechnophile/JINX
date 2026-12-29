@@ -101,36 +101,22 @@ if [ "$free_mb" -lt 2048 ]; then
 fi
 
 say "5. The last turns"
-if [ -s data/metrics.jsonl ] && command -v python3 >/dev/null; then
-  python3 - <<'PY' | sed 's/^/  /'
-"""The last few turns, from the file the brain writes."""
-import json
-import time
-
-turns = []
-for line in open("data/metrics.jsonl", encoding="utf-8", errors="replace").read().splitlines()[-40:]:
-    try:
-        entry = json.loads(line)
-    except ValueError:
-        continue
-    if entry.get("kind") == "turn":
-        turns.append(entry)
-
-if not turns:
-    print("no turns recorded yet")
-else:
-    print(f"{'time':<9}{'lane':<10}{'model':<24}{'prompt':>7}{'answer':>7}{'first word':>12}{'search':>9}")
-    for e in turns[-5:]:
-        print(f"{time.strftime('%H:%M:%S', time.localtime(e.get('ts', 0))):<9}"
-              f"{str(e.get('lane', '-'))[:9]:<10}{str(e.get('model', '-'))[:23]:<24}"
-              f"{e.get('prompt_tokens', 0):>7}{e.get('answer_tokens', 0):>7}"
-              f"{str(e.get('first_word_ms', '-')) + ' ms':>12}{str(e.get('search_ms', '-')) + ' ms':>9}")
-    speeds = [e.get("answer_speed", 0) for e in turns if e.get("answer_speed")]
-    if speeds:
-        print(f"\nanswer speed: {round(sum(speeds) / len(speeds), 1)} tokens/s on average over {len(speeds)} turns")
-PY
-elif [ -s data/metrics.jsonl ]; then
-  tail -5 data/metrics.jsonl | sed 's/^/  /'
+# jinx_observe (packages/jinx-observe) reads the same file the brain writes: turns, first-word
+# times, model swaps and prompt size. It is a library, so the doctor and a test read it the same way.
+observe() {
+  if command -v python3 >/dev/null && [ -d services/jinx_observe ]; then
+    PYTHONPATH=services python3 -m jinx_observe data/metrics.jsonl 2>/dev/null
+  elif [ -n "$running" ]; then
+    app --network none -v "$PWD/data:/data:ro" -v "$PWD/config:/config:ro" \
+      -e JINX_CONFIG=/config/jinx.yaml "$APP" python -m jinx_observe /data/metrics.jsonl 2>/dev/null
+  fi
+}
+if [ -s data/metrics.jsonl ]; then
+  if report=$(observe); then
+    printf '%s\n' "$report" | sed 's/^/  /'
+  else
+    tail -5 data/metrics.jsonl | sed 's/^/  /'
+  fi
 else
   row "no turns recorded yet (the brain writes one line per answer to data/metrics.jsonl)"
 fi
