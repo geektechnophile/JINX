@@ -332,3 +332,28 @@ def draft_list(db, *, title=None, kind=None):
     if kind is not None:
         out = [r for r in out if r.get("kind") == kind]
     return out
+
+
+def journal_summary(db):
+    """What the agent did, and whether it can still be taken back (section 8.5).
+
+    A write with no undo, and a call that never left `running`, are both drift: the owner was told
+    every action is reversible, so verify counts the ones that are not.
+    """
+    def count(sql, *args):
+        return db.execute(sql, args).fetchone()["n"]
+
+    reads = ("search_memory", "get_thread", "list_goals", "list_stale_ideas", "get_principles",
+             "ask_persona", "propose_change", "finish", "delete")
+    marks = ",".join("?" * len(reads))
+    return {
+        "total": count("SELECT count(*) AS n FROM tool_calls"),
+        "by_state": {r["state"]: r["n"] for r in
+                     db.execute("SELECT state, count(*) AS n FROM tool_calls GROUP BY state")},
+        "unfinished": count("SELECT count(*) AS n FROM tool_calls WHERE state NOT IN ('done', 'undone', 'failed')"),
+        "undoable_without_undo": count(
+            "SELECT count(*) AS n FROM tool_calls WHERE undo IS NULL AND state = 'done' "
+            f"AND tool NOT IN ({marks})", *reads),
+        "finish_line_missing": count("SELECT count(*) AS n FROM tool_calls WHERE tool = 'finish' AND result IS NULL"),
+        "last_at": (db.execute("SELECT max(at) AS t FROM tool_calls").fetchone() or {"t": None})["t"],
+    }

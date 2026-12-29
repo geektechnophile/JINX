@@ -42,6 +42,15 @@ class Client:
         print(f"database: {'intact' if report['ok'] else 'PROBLEMS'}")
         for problem in report["problems"]:
             print(f"  ! {problem}")
+        journal = report.get("journal") or {}
+        if journal.get("total"):
+            states = ", ".join(f"{n} {state}" for state, n in sorted(journal["by_state"].items()))
+            print(f"agent:    {journal['total']} actions ({states})"
+                  f"{', last ' + journal['last_at'][:19].replace('T', ' ') if journal.get('last_at') else ''}")
+            if journal["undoable_without_undo"]:
+                print(f"  ! {journal['undoable_without_undo']} of them cannot be undone")
+            if journal["unfinished"]:
+                print(f"  ! {journal['unfinished']} of them never finished")
         rows, found = report["rows"], report["index"]
         print(f"records:  {rows['thought_seeds']} ideas, {rows['principles']} principles, {rows['messages']} messages")
         print(f"index:    {rows['vector_points']} vectors recorded, model {found['model']}"

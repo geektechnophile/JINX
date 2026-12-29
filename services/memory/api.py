@@ -306,8 +306,15 @@ def create_app(data="/data", models="/models", qdrant_url=None, embed=None):
                               db.execute("SELECT collection, count(*) AS n FROM vector_points GROUP BY collection")}
             stale = db.execute("SELECT count(*) AS n FROM vector_points WHERE embed_model != ?",
                                (model["name"],)).fetchone()["n"]
+            journal = agent_store.journal_summary(db)
         points = c_index.point_counts(index)
-        return {"ok": not found and not stale, "problems": found[:10], "rows": rows,
+        unmade = ([f"{journal['undoable_without_undo']} agent actions have no way back"]
+                  if journal["undoable_without_undo"] else []) + \
+                 ([f"{journal['unfinished']} agent actions never finished"] if journal["unfinished"] else [])
+        return {"ok": not found and not stale and not unmade,
+                "problems": (found + unmade)[:10],
+                "rows": rows,
+                "journal": journal,
                 "index": {"points": points, "expected": per_collection, "other_model": stale,
                           "unreachable": sorted(n for n, c in points.items() if c is None),
                           "model": model["name"]}}
