@@ -29,7 +29,7 @@ Status legend: `[x]` done and pushed, `[~]` partly done (the row says what is le
 | B4 | Residency broker (`jinx-vram`): roles, fits-or-smaller, release after idle, never evict priority 0 | one config for 8 GB and 12 GB machines; the GPU goes back to games | M | `[ ]` |
 | B5 | Boardroom 4 calls → 1 structured + 1 synthesis | −60% prefill, −40–50% latency on decision turns | M | `[x]` one checked `CritiqueSet` call for the three critics (2 calls per boardroom turn instead of 4); the three-call path stays as the fallback when the model will not answer in that shape |
 | B6 | Structure calls (routing, tools, progress, mood) on `small` | the big model is reserved for prose | S | `[x]` progress notes and the watch re-write run on `structure_role: small`; a role whose weights are missing falls back to day instead of failing the turn |
-| B7 | Streaming voice path: stream from the brain, cut sentences, overlap TTS | first audio roughly 2.4 s → 0.9 s; cancel becomes instant | L | `[ ]` |
+| B7 | Streaming voice path: stream from the brain, cut sentences, overlap TTS | first audio roughly 2.4 s → 0.9 s; cancel becomes instant | L | `[x]` |
 | B8 | Prompt prefix discipline (`num_keep`, identical bytes across boardroom calls) | cached prefill actually hits | S | `[x]` `num_keep` pins the first system block (rules + persona + memory), so ollama reuses the cached prefill |
 | B9 | Greeting and filler wavs cached at boot | instant presence, zero model cost | S | `[x]` the avatar warms two filler phrases at startup through the B14 cache, so the first “mm-hmm” is not a round trip |
 | B10 | Bounded audio clips, freed on the UI's `playback` command and on expiry | flat RSS instead of growth for the container's whole life | S | `[x]` |
@@ -76,9 +76,16 @@ The rule that keeps D honest: a package in `packages/` may not import from `serv
 | 4 | A6, A7, A8, C6, C7, D1–D6 | protects everything above from regressing |
 
 Progress: wave 0 and wave 1 complete except A4/A5 (providers and Protocols). From wave 2, B1–B3,
-B5, B6, B8, B10, B12, B14 and B15 are in; B4, B7, B9, B11 and B13 remain. From wave 3, C2, C3, C4
+B5, B6, B7, B8, B9, B10, B12, B14 and B15 are in; B4, B11 and B13 remain. From wave 3, C2, C3, C4
 and C8 are in, C5 is half done (verify reports, the action journal is missing), C1, C6 and C7
 remain. Wave 4 is untouched apart from A6 being re-scoped (see its row).
 
-Every landed change is proven by a test in the suite: 185 pass, 9 fail for reasons of this
+Every landed change is proven by a test in the suite: 191 pass, 9 fail for reasons of this
 sandbox (no espeak-ng, two `MemoryError` cases) exactly as before the refactor started.
+
+B7 keeps the wire protocol at v1: the brain grew an *internal* route (`/internal/v1/llm/stream`),
+not a new public shape. It answers with one JSON line per piece and a final totals line, or one
+error line, so the avatar sees the first full stop while the model is still writing. If the route
+is missing, or the stream dies before a word was spoken, the avatar falls back to the plain
+`/internal/v1/llm` call; once a sentence is out it never starts over. `Router.streaming` turns the
+whole thing off for one deploy without touching the client.

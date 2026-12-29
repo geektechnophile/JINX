@@ -100,6 +100,18 @@ def one_sentence(text: str) -> str:
     return first[:137] + "..." if len(first) > 140 else first
 
 
+async def said_already(text):
+    """A reply that is already written, as the same async iterator the streaming path yields."""
+    for part in sentences(text):
+        yield part
+
+
+def next_sentence(text: str):
+    """The first finished sentence in the buffer, or None: her voice starts at the full stop."""
+    match = SENTENCE_END.search(text)
+    return text[:match.end()].strip() if match else None
+
+
 def sentences(text: str):
     parts = [p.strip() for p in re.split(r"(?<=[.!?])\s+", (text or "").strip()) if p.strip()]
     return parts or (["..."] if text else [])
@@ -152,6 +164,9 @@ class MoodIn(BaseModel):
     persona: str = "architect"
     intensity: float = Field(default=0.5, ge=0.0, le=1.0)
     caption: str = ""
+
+
+SENTENCE_END = re.compile(r"[.!?…](?=\s|$)")
 
 
 class Session:
@@ -273,6 +288,7 @@ class Router:
         self.mood = MoodIn()
         self.audio = AudioClips()          # bounded: see AudioClips
         self.speech = SpeechCache()        # text+voice -> wav, so a repeated sentence is instant
+        self.streaming = True              # ask the brain for the answer as it is written
         self.http = httpx.AsyncClient(timeout=30)
         self.last_greet = 0.0              # reconnects must not say hello twice in a row
 
@@ -302,15 +318,58 @@ class Router:
         name = (name or "").strip().lower()
         return name[:64] or None
 
-    async def llm_reply(self, text: str, persona: str, history=()) -> str:
-        """One local model call per turn — dynamic behavior, no canned lines."""
+    def prompt(self, text: str, persona: str, history=()) -> list:
+        """The one prompt shape both calls use: the persona, the last turns, then the message."""
         system = PERSONA_LINE.get(persona, PERSONA_LINE["architect"]) + COMPANION
         messages = [{"role": h["role"], "content": h["content"]} for h in (history or [])[-12:]]
         messages.append({"role": "user", "content": f"{system}\n\n{text}"})
+        return messages
+
+    async def llm_reply(self, text: str, persona: str, history=()) -> str:
+        """One local model call per turn — dynamic behavior, no canned lines."""
         r = await self.http.post(f"{BRAIN}/internal/v1/llm", json={
-            "messages": messages, "role": "day", "priority": 2, "max_tokens": 220})
+            "messages": self.prompt(text, persona, history), "role": "day", "priority": 2, "max_tokens": 220})
         r.raise_for_status()
         return (r.json().get("text") or "").strip() or "Say that again?"
+
+    async def llm_sentences(self, text: str, persona: str, history=()):
+        """The answer sentence by sentence, while the model is still writing it.
+
+        The first sound then starts after the first sentence instead of after the last one. Any
+        failure before a single sentence was spoken falls back to the plain call, so a brain without
+        the streaming route (or a stream that dies) still answers.
+        """
+        said = False
+        if self.streaming:
+            try:
+                async with self.http.stream("POST", f"{BRAIN}/internal/v1/llm/stream",
+                                            timeout=httpx.Timeout(180, connect=3),
+                                            json={"messages": self.prompt(text, persona, history),
+                                                  "role": "day", "priority": 2, "max_tokens": 220}) as r:
+                    if r.status_code != 200:
+                        raise RuntimeError(f"stream answered {r.status_code}")
+                    buffer = ""
+                    async for line in r.aiter_lines():
+                        if not line:
+                            continue
+                        part = json.loads(line)
+                        if part.get("error"):
+                            raise RuntimeError(str(part["error"].get("code")))
+                        buffer += part.get("text") or ""
+                        while (end := SENTENCE_END.search(buffer)) is not None:
+                            sentence, buffer = buffer[:end.end()].strip(), buffer[end.end():]
+                            if sentence:              # never a bare full stop on its own
+                                said = True
+                                yield sentence
+                    if (rest := buffer.strip()):
+                        said = True
+                        yield rest
+                    return
+            except Exception:                     # noqa: BLE001 - the plain call below is the fallback
+                if said:                          # half an answer already spoken: do not start over
+                    return
+        for part in sentences(await self.llm_reply(text, persona, history)):
+            yield part
 
     async def speak(self, sentence: str, base: str = "", voice=None):
         """Real audio + lip timings from the local voice service; captions only otherwise."""
@@ -333,9 +392,23 @@ class Router:
             pass
         return None, max(0.6, len(sentence) * 0.055), []
 
-    async def _emit(self, s: Session, rid: str, reply: str):
+    async def _emit(self, s: Session, rid: str, parts):
+        """Speaks each sentence as it arrives, then closes the reply. parts is an async iterator."""
+        said = await self._speak(s, rid, parts)
+        s.cancelled.discard(rid)
+        await s.send("replyEnd", {"replyId": rid, "cancelled": False})
+        await s.send("conversation", {"state": "idle"})
+        return said
+
+    async def _speak(self, s: Session, rid: str, parts) -> list:
+        """The loop itself: one speech message per sentence, as soon as it is ready."""
         base_emotion = self.emotion() if self.emotion() in EMOTIONS else "neutral"
-        for i, part in enumerate(sentences(reply)):
+        said, i = [], -1
+        async for part in parts:
+            if rid in s.cancelled or "__all__" in s.cancelled:
+                break
+            said.append(part)
+            i += 1
             if rid in s.cancelled or "__all__" in s.cancelled:
                 break
             if self.mood.persona == "deadpool":
@@ -352,9 +425,7 @@ class Router:
                                     "intensity": self.mood.intensity})
             if url:
                 self.audio.claim(url, rid, i)
-        s.cancelled.discard(rid)
-        await s.send("replyEnd", {"replyId": rid, "cancelled": False})
-        await s.send("conversation", {"state": "idle"})
+        return said
 
     async def answer(self, s: Session, text: str):
         rid = "r" + uuid.uuid4().hex[:8]
@@ -364,18 +435,20 @@ class Router:
         if acts:
             did = ", ".join(f"{k} {n}" for k, n in acts)
             prompt = f"{text}\n\n[You just did this in the room: {did}. Stay in character and answer the words.]"
+        for kind, name in acts:                     # the body moves before the mouth
+            await s.send(kind, {"posture": name} if kind == "posture" else {"name": name})
         try:
-            reply = await self.llm_reply(prompt, self.mood.persona, s.history)
+            # Sentence by sentence: her first sound no longer waits for the last word of the answer.
+            said = await self._emit(s, rid, self.llm_sentences(prompt, self.mood.persona, s.history))
         except Exception:
             await s.send("error", {"code": "E_MODEL", "message": "The local model is not answering.",
                                    "recoverable": True})
             await s.send("conversation", {"state": "idle"})
             return
-        for kind, name in acts:                     # the body moves before the mouth
-            await s.send(kind, {"posture": name} if kind == "posture" else {"name": name})
-        s.history += [{"role": "user", "content": text}, {"role": "assistant", "content": reply}]
+        s.history += [{"role": "user", "content": text}]
+        if said:
+            s.history += [{"role": "assistant", "content": " ".join(said)}]
         s.history = s.history[-16:]
-        await self._emit(s, rid, reply)
 
     async def hear(self, s: Session, pcm_b64: str):
         """The microphone's audio becomes the user's words, then the same dynamic answer."""
@@ -411,7 +484,7 @@ class Router:
             return
         if s.history:                                     # they started talking first: stay quiet
             return
-        await self._emit(s, "r" + uuid.uuid4().hex[:8], reply)
+        await self._emit(s, "r" + uuid.uuid4().hex[:8], said_already(reply))
 
 
 router = Router()

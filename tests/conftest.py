@@ -70,6 +70,15 @@ class Stack:
                 return r.status_code, r.json()["error"]
             return 200, [json.loads(line) for line in r.iter_lines()]
 
+    def stream_llm(self, **body):
+        """Returns (status, list of the lines of the streaming route)."""
+        body = {"messages": [{"role": "user", "content": "go"}], "priority": 2, **body}
+        with self.http.stream("POST", f"{self.brain.url}/internal/v1/llm/stream", json=body) as r:
+            if r.status_code != 200:
+                r.read()
+                return r.status_code, r.json()["error"]
+            return 200, [json.loads(line) for line in r.iter_lines() if line]
+
     def llm(self, **body):
         return self.http.post(f"{self.brain.url}/internal/v1/llm", json={
             "messages": [{"role": "user", "content": "go"}], "priority": 2, **body})

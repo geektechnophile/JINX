@@ -80,6 +80,16 @@ class LLMIn(c.M):
     seconds: Annotated[float, Field(gt=0, le=900)] = 120
 
 
+class LLMStreamIn(c.M):
+    """The same call as LLMIn, for a caller that wants the words as they are written."""
+
+    messages: Annotated[list[Message], Field(min_length=1)]
+    priority: Literal[1, 2, 3] = 2
+    role: Literal["day", "night"] = "day"
+    max_tokens: Annotated[int, Field(ge=1, le=8000)] = 220
+    seconds: Annotated[float, Field(gt=0, le=900)] = 120
+
+
 class Broker:
     """One WebSocket channel to every open desktop app (section 15)."""
     def __init__(self):
@@ -435,6 +445,43 @@ def create_app(ollama_url=None, memory_url=None):
         if body.tools and data["tool"] not in body.tools:
             raise Fault("E_MODEL", f"The model chose {data['tool']}, which is not allowed here.")
         return {"data": data, "answer_tokens": sum(spent), "finished": True}
+
+    @app.post("/internal/v1/llm/stream")
+    async def llm_stream(body: LLMStreamIn):
+        """The model as it writes: one JSON line per piece, then the totals, or one error line.
+
+        The avatar speaks the first sentence while the rest is still being generated, which is what
+        turns "wait for the whole answer" into "she starts talking".
+        """
+        call = Call([m.model_dump() for m in body.messages], body.priority, body.role, 0.7,
+                    body.max_tokens, body.seconds)
+        pieces: asyncio.Queue = asyncio.Queue()
+
+        async def work():
+            try:
+                answer = await queue.run(call, lambda piece: pieces.put_nowait({"text": piece}))
+                pieces.put_nowait({"done": True, "model": answer.model,
+                                   "answer_tokens": answer.answer_tokens, "finished": answer.finished})
+            except Fault as e:
+                pieces.put_nowait({"error": e.body()["error"]})
+            except Exception:                       # noqa: BLE001 - the caller must always get an end
+                pieces.put_nowait({"error": {"code": "E_INTERNAL", "message": "The model stopped.",
+                                             "retry": True}})
+
+        task = asyncio.create_task(work())
+
+        async def stream():
+            try:
+                while True:
+                    item = await pieces.get()
+                    yield _line(item)
+                    if "done" in item or "error" in item:
+                        return
+            finally:
+                if not task.done():
+                    task.cancel()               # the caller left: stop generating, free the card
+
+        return StreamingResponse(stream(), media_type="application/x-ndjson")
 
     return app
 

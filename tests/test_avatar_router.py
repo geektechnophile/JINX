@@ -433,3 +433,68 @@ def test_the_fillers_are_made_once_at_startup():
         return True
 
     assert asyncio.run(run())
+
+
+class FakeStream:
+    """Stands in for the brain's streaming route: names what has been produced so far."""
+
+    def __init__(self, pieces, produced, fail_at=None):
+        self.pieces, self.produced, self.fail_at = pieces, produced, fail_at
+
+    async def __aenter__(self):
+        return self
+
+    async def __aexit__(self, *_):
+        return False
+
+    @property
+    def status_code(self):
+        return 200
+
+    async def aiter_lines(self):
+        for n, piece in enumerate(self.pieces):
+            if self.fail_at is not None and n == self.fail_at:
+                raise OSError("the stream broke")
+            self.produced.append(piece)
+            yield json.dumps({"text": piece})
+
+
+class FakeStreamHttp:
+    def __init__(self, pieces, fail_at=None):
+        self.pieces, self.fail_at, self.produced = pieces, fail_at, []
+        self.posts = []
+
+    def stream(self, *_args, **_kwargs):
+        return FakeStream(self.pieces, self.produced, self.fail_at)
+
+    async def post(self, url, json=None):
+        self.posts.append(url)
+        raise AssertionError("the plain call must not be used when the stream works")
+
+
+def test_the_first_sentence_is_spoken_before_the_model_finishes():
+    """The whole point of B7: her voice starts at the first full stop, not at the last one."""
+
+    async def run():
+        router = ar.Router()
+        http = FakeStreamHttp(["Slow export. ", "Stream it. ", "Try that."])
+        router.http = http
+        ws = FakeWS()
+        seen = []
+        real_send = ws.send_text
+
+        async def send_text(text):
+            message = json.loads(text)
+            if message["type"] == "speech":           # how much of the answer existed at this moment
+                seen.append((message["payload"]["text"], len(http.produced)))
+            await real_send(text)
+
+        ws.send_text = send_text
+        said = await router._emit(ar.Session(ws, "t"), "r1", router.llm_sentences("hello", "architect"))
+        return said, seen, http.produced
+
+    said, seen, produced = asyncio.run(run())
+    assert [t for t, _ in seen] == ["Slow export.", "Stream it.", "Try that."]
+    assert said == [t for t, _ in seen]
+    assert seen[0][1] < len(produced)        # the first sentence went out before the last piece was written
+    assert seen[0][1] == 1

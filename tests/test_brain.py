@@ -243,3 +243,29 @@ def test_the_user_is_not_queued_behind_the_background(stack):
     assert stack.llm(messages=[{"role": "user", "content": "job"}], priority=3, max_tokens=10).status_code == 200
     assert stack.chat("quick question")[0] == 200
     wait_for(lambda: stack.ollama.finished >= 1)
+
+
+def test_the_stream_route_sends_the_words_as_they_are_written(stack):
+    status, lines = stack.stream_llm()
+    assert status == 200
+    pieces = [line["text"] for line in lines if "text" in line]
+    assert len(pieces) > 1 and "".join(pieces).strip().startswith("Hello")
+    last = lines[-1]
+    assert last["done"] is True and last["model"] and last["answer_tokens"] >= 1
+    assert "text" not in last
+
+
+def test_a_stream_that_fails_still_ends_with_one_error_line(stack):
+    stack.ollama.down = True                              # every model is gone, so nothing can answer
+    status, lines = stack.stream_llm()
+    assert status == 200                                  # the caller always gets a readable stream
+    assert lines[-1]["error"]["code"] in {"E_MODEL", "E_INTERNAL"} and lines[-1]["error"]["message"]
+
+
+def test_the_avatar_route_and_the_plain_route_share_one_prompt_shape(stack):
+    """Two routes, one prompt: the streaming path must not drift from the reply path."""
+    stack.stream_llm(max_tokens=220)
+    stack.llm(max_tokens=220)
+    streamed, plain = stack.ollama.prompts[-2], stack.ollama.prompts[-1]
+    assert streamed["messages"] == plain["messages"]
+    assert streamed["options"]["num_predict"] == plain["options"]["num_predict"]
