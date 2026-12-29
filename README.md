@@ -1,4 +1,4 @@
-# rasm-ai — JINX
+# JINX - ai
 
 A private assistant that runs on **one laptop**: local models, an encrypted memory, a face, and a
 phone/watch that sync over the home Wi-Fi. No cloud account, no API key, no outbound connection
