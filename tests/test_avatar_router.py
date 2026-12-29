@@ -189,7 +189,7 @@ def test_voice_chunk_becomes_wav_with_visemes():
     assert abs(dur - 0.01) < 0.001
     assert vis == [["AA", 0.0, 0.01]]                                    # 'open' mouth -> AA, in seconds
     aid = url.rsplit("/", 1)[-1][:-4]
-    wav = router.audio[aid]
+    wav = router.audio.get(aid)
     assert wav[:4] == b"RIFF" and wav[8:12] == b"WAVE" and wav[36:40] == b"data"
     assert len(wav) == 44 + 320                                          # header + 160 s16 samples
 
@@ -203,10 +203,10 @@ def test_the_health_probe_answers_on_the_router_port():
 
 
 def test_audio_is_served_with_cors():
-    ar.router.audio["x"] = b"RIFFdata"
+    ar.router.audio.put("x", b"RIFFdata")
     req = type("R", (), {"path_params": {"id": "x"}})()
     resp = asyncio.run(ar.get_audio(req))
-    del ar.router.audio["x"]
+    ar.router.audio.free_all()
     assert resp.headers["access-control-allow-origin"] == "*"
     assert resp.media_type == "audio/wav"
 
@@ -353,3 +353,39 @@ def test_the_voice_command_switches_the_next_turns():
 
     asyncio.run(run())
     assert asked and all(v == "te_calm" for v in asked)
+
+
+def test_audio_clips_never_grow_without_limit():
+    """A long conversation must not keep every sentence in RAM (it used to, until restart)."""
+    clips = ar.AudioClips(limit=3, max_bytes=1 << 20, ttl=60)
+    for i in range(5):
+        clips.put(f"c{i}", b"x" * 10)
+    assert len(clips) == 3
+    assert clips.get("c0") is None and clips.get("c1") is None      # oldest went first
+    assert clips.get("c4") == b"x" * 10 and clips.bytes == 30
+
+    clips.put("big", b"y" * (1 << 20))                              # the byte cap wins as well
+    assert clips.bytes <= 1 << 20 and clips.get("big") is not None
+
+
+def test_a_played_clip_is_freed_and_an_old_one_expires():
+    clips = ar.AudioClips(limit=12, max_bytes=1 << 20, ttl=300)
+    clips.put("a", b"one", now=100)
+    clips.claim("http://127.0.0.1:8765/audio/a.wav", "r1234abcd", 0)
+    assert clips.free("r1234abcd", 0) == 1                          # what the UI's playback sends
+    assert clips.get("a", now=100) is None
+
+    clips.put("b", b"two", now=200)
+    assert clips.get("b", now=200 + 301) is None                    # expired, not just missed
+    assert clips.bytes == 0
+
+
+def test_the_playback_command_frees_a_sentence():
+    async def run():
+        ws = FakeWS([{"type": "playback", "replyId": "r1", "index": 0, "phase": "finished"}])
+        ar.router.audio.put("k", b"wav")
+        ar.router.audio.claim("/audio/k.wav", "r1", 0)
+        await ar.avatar_ws(ws)
+        return len(ar.router.audio)
+
+    assert asyncio.run(run()) == 0

@@ -18,6 +18,7 @@ Run: python services/avatar_router.py           (or in the JINX compose stack)
 """
 import asyncio
 import base64
+from collections import OrderedDict
 import json
 import os
 import re
@@ -169,11 +170,79 @@ class Session:
             "type": kind, "payload": payload}))
 
 
+class AudioClips:
+    """The wav files that are waiting to be played, newest last.
+
+    Bounded on purpose. Every spoken sentence used to stay in RAM until the container
+    restarted, so a long conversation grew without limit. A clip now leaves when the UI
+    says it has played it (the contract's ``playback`` command), when it is older than
+    ``ttl``, or when either cap is reached — oldest first.
+    """
+
+    def __init__(self, limit: int = 12, max_bytes: int = 24 * 1024 * 1024, ttl: float = 300.0):
+        self.limit, self.max_bytes, self.ttl = limit, max_bytes, ttl
+        self.bytes = 0
+        self._items: "OrderedDict[str, list]" = OrderedDict()   # id -> [added, wav, replyId, index]
+
+    def put(self, aid: str, wav: bytes, now: float | None = None) -> None:
+        now = time.time() if now is None else now
+        if (old := self._items.pop(aid, None)) is not None:
+            self.bytes -= len(old[1])
+        self._items[aid] = [now, wav, "", -1]
+        self.bytes += len(wav)
+        self._trim(now)
+
+    def claim(self, audio_url: str, reply_id: str, index: int) -> None:
+        """Ties a stored clip to the sentence the UI knows it by, so it can be freed later."""
+        aid = audio_url.rsplit("/", 1)[-1].removesuffix(".wav")
+        if (item := self._items.get(aid)) is not None:
+            item[2], item[3] = reply_id, index
+
+    def get(self, aid: str, now: float | None = None) -> bytes | None:
+        now = time.time() if now is None else now
+        self._purge(now)
+        item = self._items.get(aid)
+        return item[1] if item else None
+
+    def free(self, reply_id: str, index: int) -> int:
+        """Drops the clips of one sentence (the UI played it). Returns how many went."""
+        gone = [k for k, v in self._items.items() if v[2] == reply_id and v[3] == index]
+        for k in gone:
+            self._drop(k)
+        return len(gone)
+
+    def free_reply(self, reply_id: str) -> int:
+        gone = [k for k, v in self._items.items() if v[2] == reply_id]
+        for k in gone:
+            self._drop(k)
+        return len(gone)
+
+    def free_all(self) -> None:
+        self._items.clear()
+        self.bytes = 0
+
+    def __len__(self) -> int:
+        return len(self._items)
+
+    def _drop(self, aid: str) -> None:
+        if (item := self._items.pop(aid, None)) is not None:
+            self.bytes -= len(item[1])
+
+    def _purge(self, now: float) -> None:
+        for k in [k for k, v in self._items.items() if now - v[0] > self.ttl]:
+            self._drop(k)
+
+    def _trim(self, now: float) -> None:
+        self._purge(now)
+        while self._items and (len(self._items) > self.limit or self.bytes > self.max_bytes):
+            self._drop(next(iter(self._items)))
+
+
 class Router:
     def __init__(self):
         self.sessions: set[Session] = set()
         self.mood = MoodIn()
-        self.audio: dict[str, bytes] = {}
+        self.audio = AudioClips()          # bounded: see AudioClips
         self.http = httpx.AsyncClient(timeout=30)
         self.last_greet = 0.0              # reconnects must not say hello twice in a row
 
@@ -221,7 +290,7 @@ class Router:
                 wav, dur, vis = parse_speech_chunk(r.json(), base)
                 if wav:
                     aid = uuid.uuid4().hex
-                    self.audio[aid] = wav
+                    self.audio.put(aid, wav)
                     return f"{base or f'http://127.0.0.1:{PORT}'}/audio/{aid}.wav", dur, vis
         except Exception:
             pass
@@ -244,6 +313,8 @@ class Router:
                                     "duration": round(dur, 2), "visemes": vis, "words": [],
                                     "emotion": emotion_for(part, base_emotion),
                                     "intensity": self.mood.intensity})
+            if url:
+                self.audio.claim(url, rid, i)
         s.cancelled.discard(rid)
         await s.send("replyEnd", {"replyId": rid, "cancelled": False})
         await s.send("conversation", {"state": "idle"})
@@ -356,9 +427,13 @@ async def avatar_ws(ws: WebSocket):
             elif kind == "cancel":
                 s.cancelled |= {p for p in re.findall(r"r[0-9a-f]{8}", json.dumps(m))}
                 s.cancelled.add("__all__")
+            elif kind == "playback":
+                if m.get("phase") == "finished":          # played: the wav is not needed any more
+                    router.audio.free(str(m.get("replyId", "")), int(m.get("index", -1)))
             elif kind == "clearData":
                 s.cancelled.clear()
                 s.history.clear()
+                router.audio.free_all()
     except (WebSocketDisconnect, Exception):
         router.sessions.discard(s)
 
@@ -375,11 +450,12 @@ async def post_event(request: Request):
 
 
 async def get_state(_: Request):
-    return JSONResponse({"mood": router.mood.model_dump(), "sessions": len(router.sessions)})
+    return JSONResponse({"mood": router.mood.model_dump(), "sessions": len(router.sessions),
+                         "clips": len(router.audio), "clip_bytes": router.audio.bytes})
 
 
 async def get_audio(request: Request):
-    data = router.audio.get(request.path_params["id"])
+    data = router.audio.get(request.path_params["id"])     # None when it expired
     if not data:
         return JSONResponse({"error": "gone"}, 404)
     # The UI runs on another port (vite preview / electron): it must be allowed to fetch the sound.
@@ -389,7 +465,7 @@ async def get_audio(request: Request):
 
 async def healthz(_: Request):
     """The container healthcheck (common.health, with HEALTH_PORT=8765): the router is listening."""
-    return JSONResponse({"ok": True, "sessions": len(router.sessions)})
+    return JSONResponse({"ok": True, "sessions": len(router.sessions), "clips": len(router.audio)})
 
 
 app = Starlette(routes=[
