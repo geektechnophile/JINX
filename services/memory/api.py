@@ -111,6 +111,12 @@ class Reply(M):
     persona: str
 
 
+def _provider(cfg, port):
+    """The fake provider for a bound port, or None when the config names a real one (A4)."""
+    from jinx_testkit.providers import provider
+    return provider(port, cfg)
+
+
 def seed_fields(db, entity, record_id):
     """The extra columns the contradiction detector wants for an idea; nothing for other tables."""
     if entity != "thought_seeds":
@@ -124,7 +130,8 @@ def create_app(data="/data", models="/models", qdrant_url=None, embed=None):
     cfg = config()
     model = cfg["models"]["embed"]
     vault = Vault(data)
-    embed = c_index.CachedEmbedder(embed or Embedder(f"{models}/{model['name']}", model["max_tokens"]))
+    chosen = embed or _provider(cfg, "embedder") or Embedder(f"{models}/{model['name']}", model["max_tokens"])
+    embed = c_index.CachedEmbedder(chosen)
     index = Index(vault, embed, model["name"], model["dim"], qdrant_url or os.environ.get("QDRANT_URL", "http://qdrant:6333"),
                   os.environ.get("QDRANT_KEY", ""))
     search = Search(vault, index, embed, cfg["search"])

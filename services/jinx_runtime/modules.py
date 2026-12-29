@@ -13,8 +13,62 @@ from pathlib import Path
 
 import yaml
 
+from jinx_runtime.errors import Fault
+
 ROOT = Path(__file__).resolve().parents[1]          # the services folder, in the repo and in /app
 NETWORKS = ("none", "lan")                          # "internet" is deliberately not a value
+
+# The ports this build can answer, and the providers it has for each. A binding in config/jinx.yaml
+# names one of these; "fake" is always available, so a test or a demo needs no model and no GPU.
+PORTS = {
+    "llm": ("ollama", "fake"),
+    "embedder": ("bge-small", "fake"),
+    "speaker": ("kokoro", "fake"),
+    "transcriber": ("faster-whisper", "fake"),
+    "index": ("qdrant",),
+    "store": ("sqlite",),
+}
+DEFAULT_BINDING = {"llm": "ollama", "embedder": "bge-small", "speaker": "kokoro",
+                   "transcriber": "faster-whisper", "index": "qdrant", "store": "sqlite"}
+FAKE = "fake"
+
+
+def bindings(cfg=None) -> dict:
+    """Port -> provider, from `modules:` in the config, with this build's default for the rest."""
+    given = (cfg or {}).get("modules") or {}
+    return {port: str(given.get(port) or DEFAULT_BINDING[port]) for port in PORTS}
+
+
+def binding(cfg, port) -> str:
+    """The provider for one port. An unknown one is a message naming the file, not a 500 later."""
+    if port not in PORTS:
+        raise Fault("E_CONFIG", f"{port} is not a port. The ports are: {', '.join(PORTS)}")
+    name = bindings(cfg)[port]
+    if name not in PORTS[port]:
+        raise Fault("E_CONFIG", f"modules.{port} is {name!r}. It can be: {', '.join(PORTS[port])} "
+                                f"(edit config/jinx.yaml)")
+    return name
+
+
+def using_fake(cfg, port) -> bool:
+    return bindings(cfg)[port] == FAKE
+
+
+def all_fake(cfg=None) -> dict:
+    """Every port on its fake, for tests and demos: the same code, no weights."""
+    return {port: FAKE for port in PORTS if FAKE in PORTS[port]}
+
+
+def binding_problems(cfg) -> list:
+    """What `scripts/jinx modules` and the startup check say about the bindings."""
+    problems, given = [], (cfg or {}).get("modules") or {}
+    for port, name in given.items():
+        if port not in PORTS:
+            problems.append(f"modules.{port}: no such port (the ports are {', '.join(PORTS)})")
+        elif str(name) not in PORTS[port]:
+            problems.append(f"modules.{port}: {name!r} is not a provider of {port} "
+                            f"(it can be {', '.join(PORTS[port])})")
+    return problems
 
 
 @dataclass(frozen=True)
@@ -85,7 +139,7 @@ def check(modules=None) -> list:
 
 def config_checks(cfg) -> list:
     """Facts about config/jinx.yaml that cost time or memory when they are wrong."""
-    problems = []
+    problems = binding_problems(cfg)
     models = (cfg or {}).get("models") or {}
     seen = {}
     for role, spec in models.items():
@@ -124,6 +178,8 @@ def main(argv=()) -> int:
     from jinx_runtime.config import config
 
     print(summary())
+    bound = bindings(config())
+    print("\nbindings: " + ", ".join(f"{port}={name}" for port, name in bound.items()))
     problems = check() + config_checks(config())
     print()
     if problems:

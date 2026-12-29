@@ -1,7 +1,7 @@
 """The LLM queue, the router and the brain API, with a fake Ollama so no GPU is needed."""
 import asyncio, json
 
-import pytest
+import httpx, pytest
 
 from brain.llm_queue import Call, LLMQueue
 from brain.ollama import ModelFault, Ollama
@@ -282,3 +282,22 @@ def test_the_same_prompt_replays_the_same_answer(stack):
     assert text_of(first[1]) == text_of(second[1]) and text_of(first[1])
     assert len(stack.ollama.replay) >= 1
     assert "Hello there" in " ".join(text_of(first[1]).split())    # the recorded words, not a new sample
+
+
+def test_the_brain_runs_with_the_fake_llm_provider(monkeypatch):
+    """A4: `modules.llm: fake` gives the whole brain — queue, router, prompt — with no weights."""
+    from fakes import Server
+    from brain.api import create_app
+    cfg = dict(config())
+    cfg["modules"] = {**cfg.get("modules", {}), "llm": "fake"}
+    monkeypatch.setattr("brain.api.config", lambda: cfg)
+    app = create_app("http://nothing.invalid:11434", "http://memory.invalid:8000")
+    server = Server(app)
+    try:
+        r = httpx.Client(timeout=10, trust_env=False).post(
+            f"{server.url}/internal/v1/llm",
+            json={"messages": [{"role": "user", "content": "hello"}], "priority": 2})
+        assert r.status_code == 200 and "offline model" in r.json()["text"]
+        assert app.state.queue.ollama.name == "fake"
+    finally:
+        server.stop()

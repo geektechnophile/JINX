@@ -62,6 +62,7 @@ class CachedEmbedder:
 
     def __init__(self, inner, limit=8192):
         self.inner, self.limit = inner, limit
+        self.model_name = getattr(inner, "model_name", None)   # what wrote the vectors, for verify
         self._items: dict = {}                      # sha256(text) -> vector, insertion ordered
 
     def __len__(self) -> int:

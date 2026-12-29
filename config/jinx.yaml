@@ -4,6 +4,14 @@
 # 20B is kept as "heavy", for a machine with 12 GB or more: point night.name at it to go back.
 # Two roles that share a name must share num_ctx: ollama reloads the model when the context
 # changes, which costs seconds every time the lanes alternate (common/modules.py checks this).
+modules:                              # which provider answers each port (A4). "fake" needs no model
+  llm: ollama                         # ollama | fake
+  embedder: bge-small                 # bge-small | fake
+  speaker: kokoro                     # kokoro | fake
+  transcriber: faster-whisper         # faster-whisper | fake
+  index: qdrant                       # qdrant
+  store: sqlite                       # sqlite
+
 models:
   day:      {name: "qwen3.5-text:9b", num_ctx: 8192, think: false}  # setup makes the "-text" models: no image part
   night:    {name: "qwen3.5-text:9b", num_ctx: 8192, think: "low"}

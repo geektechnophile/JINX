@@ -8,6 +8,9 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT), str(ROOT / "services")]
 
 from jinx_runtime import modules                                             # noqa: E402
+from jinx_runtime import modules as c_modules                                 # noqa: E402
+from jinx_runtime.config import config                                        # noqa: E402
+from jinx_runtime.errors import Fault                                         # noqa: E402
 
 
 def test_every_service_says_what_it_is_and_what_it_needs():
@@ -94,3 +97,38 @@ def test_the_interfaces_are_the_shapes_the_code_already_has():
     assert all(isinstance(tool, ports.Tool) for tool in TOOLS.values())
     assert ports.Embedder.__name__ == "Embedder"          # a Protocol, not a base class
     assert not isinstance(object(), ports.Speaker)        # and it is checked properly
+
+
+def test_every_port_has_a_provider_and_a_binding_names_one():
+    """A4: which provider answers a port is config, and a wrong name is caught at startup."""
+    cfg = config()
+    ports = c_modules.bindings(cfg)
+    assert set(ports) == set(c_modules.PORTS)
+    assert c_modules.binding(cfg, "llm") in c_modules.PORTS["llm"]
+    assert c_modules.binding_problems({"modules": {"llm": "gpt-5", "nonsense": "x"}}) == [
+        "modules.llm: 'gpt-5' is not a provider of llm (it can be ollama, fake)",
+        "modules.nonsense: no such port (the ports are llm, embedder, speaker, transcriber, index, store)"]
+    assert c_modules.config_checks({"modules": {"llm": "gpt-5"}})
+    with pytest.raises(Fault, match="config/jinx.yaml"):
+        c_modules.binding({"modules": {"llm": "gpt-5"}}, "llm")
+    assert c_modules.all_fake() == {"llm": "fake", "embedder": "fake", "speaker": "fake", "transcriber": "fake"}
+
+
+def test_the_config_in_the_repository_binds_a_provider_for_every_port():
+    assert c_modules.binding_problems(config()) == []
+
+
+def test_the_fake_providers_have_the_shape_of_the_real_ones():
+    """A4: a port bound to `fake` is the same call, so nothing above it knows the difference."""
+    import jinx_testkit.providers as providers
+    cfg = {"modules": {"speaker": "fake", "transcriber": "fake", "embedder": "fake"},
+           "models": {"embed": {"dim": 8}}}
+    speaker = providers.provider("speaker", cfg)
+    sound, rate, words = speaker.speak("hello there")
+    assert isinstance(sound, bytes) and sound and rate == 24000 and words[0][0] == "h"
+    text, words = providers.provider("transcriber", cfg).transcribe(b"\0\0" * 100, 16000)
+    assert text and words == [("today", 1.0, 1.4)]
+    vectors = providers.provider("embedder", cfg)(["the invoice app", "the invoice app"])
+    assert len(vectors[0]) == 8 and vectors[0] == vectors[1]
+    assert abs(sum(v * v for v in vectors[0]) - 1) < 1e-9          # normalized, like the real one
+    assert providers.provider("llm", {"modules": {"llm": "ollama"}}) is None

@@ -205,3 +205,29 @@ def test_the_search_route_says_which_rung_answered(stack):
     stack.qdrant.down = True
     r = stack.http.post(url, json={"text": "invoice app"})
     assert r.headers["x-ladder"] == "words" and r.headers["x-degraded"] == "meaning" and r.json()
+
+
+def test_the_memory_runs_on_the_fake_embedder(tmp_path, qdrant, monkeypatch):
+    """A4: `modules.embedder: fake` gives real search with no model file — the demo path."""
+    import os
+    from memory.api import create_app
+    from jinx_runtime.config import config
+    cfg = dict(config())
+    cfg["modules"] = {**cfg.get("modules", {}), "embedder": "fake"}
+    monkeypatch.setattr("memory.api.config", lambda: cfg)
+    (tmp_path / "fake-sum").mkdir()
+    app = create_app(data=str(tmp_path / "fake-sum"), qdrant_url=qdrant.url)     # no embed= passed
+    from fakes import Server
+    server = Server(app)
+    try:
+        http = httpx.Client(timeout=20, trust_env=False)
+        first = http.post(f"{server.url}/v1/memory/vault/unlock", json={"create": True}).json()
+        http.headers["Authorization"] = f"Bearer {first['token']}"
+        http.post(f"{server.url}/v1/memory/ideas", json={"text": "The invoice app runs on SQLite"})
+        http.post(f"{server.url}/v1/memory/ideas", json={"text": "A bakery needs morning light"})
+        wait_for(lambda: app.state.index.checked_at and not app.state.index.dirty)
+        found = http.get(f"{server.url}/v1/memory/search?q=invoice sqlite").json()
+        assert found["items"] and found["items"][0]["text"].startswith("The invoice app")
+        assert app.state.index.embed.model_name == "fake-embedder"
+    finally:
+        server.stop()

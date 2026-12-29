@@ -12,6 +12,7 @@ CODES = {                             # code: (HTTP status, is it worth trying a
     "E_NOT_BUILT": (501, False),      # belongs to a later sprint
     "E_DAMAGED": (500, False),        # the database failed its check
     "E_DISK": (507, False),           # the disk is full; nothing was written
+    "E_CONFIG": (500, False),         # config/jinx.yaml names something this build does not have
     "E_INTERNAL": (500, False),
 }
 

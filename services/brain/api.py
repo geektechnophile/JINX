@@ -32,6 +32,7 @@ from brain.router import build_prompt, budgets, cut, first_sentence, route, tool
 import jinx_contract as c
 from jinx_runtime.config import config
 from jinx_runtime.breaker import Breaker
+import jinx_runtime.modules as c_modules
 from jinx_runtime.errors import Fault, fault_from
 from jinx_runtime.app import make_app
 from jinx_runtime.util import now, tokens
@@ -109,9 +110,17 @@ class Broker:
                 queue.put_nowait(event)
 
 
+def _fake_llm():
+    """`modules.llm: fake` — the same brain with canned words, for a demo or a test."""
+    from jinx_testkit.providers import FakeLLM
+    return FakeLLM()
+
+
 def create_app(ollama_url=None, memory_url=None):
     cfg = config()
-    ollama = Ollama(ollama_url or os.environ.get("OLLAMA_URL", "http://ollama:11434"))
+    url = ollama_url or os.environ.get("OLLAMA_URL", "http://ollama:11434")
+    provider = c_modules.binding(cfg, "llm")             # ollama, or fake: no weights, same brain
+    ollama = Ollama(url) if provider == "ollama" else _fake_llm()
     memory = httpx.AsyncClient(base_url=memory_url or os.environ.get("MEMORY_URL", "http://memory:8000"), timeout=30,
                                trust_env=False)
     queue = LLMQueue(ollama, cfg["models"], cfg["agent"]["breaker"])

@@ -13,7 +13,7 @@ Status legend: `[x]` done and pushed, `[~]` partly done (the row says what is le
 | A1 | Split `common/` into `jinx-contract` (wire models only) and `jinx-runtime` (app factory, netguard, secretscan, health, config) | the schema has one home; a runtime change cannot drag domain models along | M | `[x]` three packages: `jinx_contract` (wire models), `jinx_runtime` (app factory, config, errors, health, netguard, secretscan, util, metrics, modules, breaker, diskguard), `jinx_cli` (client, measure, airgap probe); `sync/merge.py` moved to sync |
 | A2 | `module.yaml` for every module: provides, requires, data, policy, health | the stack describes itself; docs, health gating and the CLI come from it | S | `[x]` |
 | A3 | Resolver: provider check, policy check, one context size per model; refused at startup | a wrong shape is a message naming the file to edit, not a 500 later | M | `[x]` |
-| A4 | `modules:` binding block in `config/jinx.yaml` + `provider: fake` for every port | provider swap by config; tests and demos need no GPU | M | `[ ]` |
+| A4 | `modules:` binding block in `config/jinx.yaml` + `provider: fake` for every port | provider swap by config; tests and demos need no GPU | M | `[x]` `modules:` in `config/jinx.yaml` binds `llm`, `embedder`, `speaker`, `transcriber`, `index`, `store`; `jinx_runtime.modules.binding()` refuses an unknown provider with `E_CONFIG` naming the file, and `scripts/jinx modules` prints the bindings. `fake` really runs: the brain answers and the memory searches through `jinx_testkit.providers` with no weights (`FakeLLM`, `FakeEmbedder`, `FakeSpeaker`, `FakeTranscriber`) |
 | A5 | Promote the four existing registries (`TOOLS`, `voices.CATALOG`, router roles, `SHAPE_VISEME`) to Protocols | a new tool or voice engine is a new file, not an edit at every call site | M | `[~]` the shapes are written down in `jinx_contract/ports.py` (Speaker, Transcriber, Tool, Embedder, VisemeMapper, Choreographer) and a test asserts that today's espeak engine and the agent's tools already satisfy them. Turning each registry into a provider resolution table is A4's job |
 | A6 | Compose profiles (`devices`, `heavy`) | chat-only install: less RAM, fewer containers | S | `[ ]` not as designed: compose profiles cannot subtract from the default set without changing what `docker compose up -d` means for existing installs (sync/gateway would silently disappear). Tracked as a documentation task instead |
 | A7 | pydantic → JSON Schema → generated `protocol.ts` | kills the hand-mirrored enum lists; drift becomes a build error | M | `[ ]` |
@@ -79,7 +79,7 @@ Progress: wave 0 and wave 1 complete except A4/A5 (providers and Protocols). Fro
 B5, B6, B7, B8, B9, B10, B12, B14 and B15 are in; B4, B11 and B13 remain. From wave 3, C2, C3, C4
 Wave 3 is complete: C1–C8 are in. Wave 4 is untouched apart from A6 being re-scoped (see its row).
 
-Every landed change is proven by a test in the suite: 205 pass, 9 fail for reasons of this
+Every landed change is proven by a test in the suite: 210 pass, 9 fail for reasons of this
 sandbox (no espeak-ng, two `MemoryError` cases) exactly as before the refactor started.
 
 B7 keeps the wire protocol at v1: the brain grew an *internal* route (`/internal/v1/llm/stream`),

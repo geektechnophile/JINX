@@ -57,6 +57,12 @@ class Ear:
         return self.barge_ms >= self.barge_ms_limit
 
 
+def _bound(cfg, port="speaker"):
+    """True when `modules.<port>` is bound to the fake provider (A4), so no model is loaded."""
+    from jinx_runtime.modules import using_fake
+    return True if using_fake(cfg, port) else None
+
+
 def _voiced(frame):
     import numpy as np
     sound = np.frombuffer(frame, dtype="<i2")
@@ -68,9 +74,11 @@ def _voiced(frame):
 def create_app(stt=None, tts=None, memory_url=None):
     cfg = config()
     models = os.environ.get("MODELS_DIR", "/models")
-    if os.environ.get("VOICE_FAKE") == "1":              # the sandbox demo; never set on the laptop
-        from voice.demo import DemoSTT, DemoTTS
-        stt, tts = stt or DemoSTT(), tts or DemoTTS()
+    speaker, transcriber = _bound(cfg), _bound(cfg, "transcriber")
+    if os.environ.get("VOICE_FAKE") == "1" or speaker is not None or transcriber is not None:
+        from jinx_testkit.providers import FakeSpeaker, FakeTranscriber
+        stt = stt or FakeTranscriber()
+        tts = tts or FakeSpeaker()
     stt = stt or WhisperSTT(models, **{k: cfg["models"]["stt"][k] for k in ("compute_type", "threads")})
     tts = tts or KokoroTTS(models, voice=cfg["models"]["tts"]["voice"])
     memory = httpx.AsyncClient(base_url=memory_url or os.environ.get("MEMORY_URL", "http://memory:8000"),
