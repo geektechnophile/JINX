@@ -90,6 +90,7 @@ services:
   brain:
     <<: *app
     command: ["python", "-m", "brain"]
+    environment: {<<: *env, HEALTH_DEPS: "http://memory:8000/healthz,http://ollama:11434/api/tags"}
     environment: *env
     volumes: ["./config:/config:ro"]
     depends_on: {ollama: {condition: service_healthy}, memory: {condition: service_started}}
@@ -97,6 +98,7 @@ services:
   agent:
     <<: *app
     command: ["python", "-m", "agent"]
+    environment: {<<: *env, HEALTH_DEPS: "http://memory:8000/healthz,http://brain:8000/healthz"}
     environment: *env
     volumes: ["./data/agent:/data/agent", "./config:/config:ro"]   # run checkpoints only
     depends_on: [brain, memory]

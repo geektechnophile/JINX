@@ -18,6 +18,7 @@ Run: python services/avatar_router.py           (or in the JINX compose stack)
 """
 import asyncio
 import base64
+import hashlib
 from collections import OrderedDict
 import json
 import os
@@ -238,11 +239,39 @@ class AudioClips:
             self._drop(next(iter(self._items)))
 
 
+class SpeechCache:
+    """Sound already made for this text and this voice, so a repeated sentence costs nothing.
+
+    The greeting, "say that again?", and the fillers are the same words every time; asking the
+    voice service to synthesize them again is the slowest part of the first half second.
+    """
+
+    def __init__(self, limit: int = 32):
+        self.limit = limit
+        self._items: "OrderedDict[str, tuple]" = OrderedDict()      # key -> (wav, duration, visemes)
+
+    def get(self, key: str):
+        if (item := self._items.get(key)) is None:
+            return None
+        self._items.move_to_end(key)
+        return item
+
+    def put(self, key: str, value: tuple) -> None:
+        self._items[key] = value
+        self._items.move_to_end(key)
+        while len(self._items) > self.limit:
+            self._items.popitem(last=False)
+
+    def __len__(self) -> int:
+        return len(self._items)
+
+
 class Router:
     def __init__(self):
         self.sessions: set[Session] = set()
         self.mood = MoodIn()
         self.audio = AudioClips()          # bounded: see AudioClips
+        self.speech = SpeechCache()        # text+voice -> wav, so a repeated sentence is instant
         self.http = httpx.AsyncClient(timeout=30)
         self.last_greet = 0.0              # reconnects must not say hello twice in a row
 
@@ -284,11 +313,18 @@ class Router:
 
     async def speak(self, sentence: str, base: str = "", voice=None):
         """Real audio + lip timings from the local voice service; captions only otherwise."""
+        key = hashlib.sha256(f"{voice or ''}|{sentence}".encode()).hexdigest()[:32]
+        if (hit := self.speech.get(key)) is not None:          # said this before, in this voice
+            wav, dur, vis = hit
+            aid = uuid.uuid4().hex
+            self.audio.put(aid, wav)
+            return f"{base or f'http://127.0.0.1:{PORT}'}/audio/{aid}.wav", dur, vis
         try:
             r = await self.http.post(f"{VOICE}/v1/voice/speak", json={"text": sentence, "voice": voice})
             if r.status_code == 200 and "json" in r.headers.get("content-type", ""):
                 wav, dur, vis = parse_speech_chunk(r.json(), base)
                 if wav:
+                    self.speech.put(key, (wav, dur, vis))
                     aid = uuid.uuid4().hex
                     self.audio.put(aid, wav)
                     return f"{base or f'http://127.0.0.1:{PORT}'}/audio/{aid}.wav", dur, vis
@@ -451,7 +487,8 @@ async def post_event(request: Request):
 
 async def get_state(_: Request):
     return JSONResponse({"mood": router.mood.model_dump(), "sessions": len(router.sessions),
-                         "clips": len(router.audio), "clip_bytes": router.audio.bytes})
+                         "clips": len(router.audio), "clip_bytes": router.audio.bytes,
+                         "phrases": len(router.speech)})
 
 
 async def get_audio(request: Request):

@@ -1,5 +1,5 @@
 """Start-up shared by the five Python services: guard first, then the self-scan, then listen."""
-import contextlib, importlib, logging, sys
+import contextlib, importlib, logging, os, sys
 
 from jinx_runtime.netguard import install_network_guard
 
@@ -24,6 +24,20 @@ def run(target):
     # Plain asyncio, because uvloop bypasses the guard. No access log, because search words are in the URLs.
     uvicorn.run(app, host="0.0.0.0", port=8000, loop="asyncio", access_log=False, log_level="warning",
                 server_header=False, timeout_graceful_shutdown=5)
+
+
+async def _probe_deps(spec):
+    """{"url": true|false} for each URL in HEALTH_DEPS, each with a one second limit."""
+    import asyncio, urllib.request
+
+    def one(url):
+        try:
+            return url, urllib.request.urlopen(url, timeout=1).status == 200
+        except OSError:
+            return url, False
+
+    urls = [u.strip() for u in spec.split(",") if u.strip()]
+    return dict(await asyncio.gather(*(asyncio.to_thread(one, u) for u in urls)))
 
 
 def make_app(name, health=dict, lifespan=None):
@@ -55,8 +69,17 @@ def make_app(name, health=dict, lifespan=None):
         return answer(Fault("E_INTERNAL", f"{name} hit an unexpected error. See: docker compose logs {name}"))
 
     @app.get("/healthz")
-    def healthz():
-        return {"service": name, "ok": True, **health()}
+    async def healthz():
+        """Own health is what decides the exit code; the neighbours are reported, never enforced.
+
+        A container that goes unhealthy because a dependency restarted would be restarted too, and
+        the whole stack would flap. HEALTH_DEPS therefore informs the reader (doctor, a person,
+        scripts) and nothing else.
+        """
+        body = {"service": name, "ok": True, **health()}
+        if deps := os.environ.get("HEALTH_DEPS"):
+            body["deps"] = await _probe_deps(deps)
+        return body
 
     return app
 

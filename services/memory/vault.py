@@ -7,6 +7,7 @@ import sqlcipher3.dbapi2 as sql
 from cryptography.hazmat.primitives.hashes import SHA256
 from cryptography.hazmat.primitives.kdf.hkdf import HKDF
 
+from jinx_runtime import diskguard
 from jinx_runtime.errors import Fault
 from sync.merge import HybridClock
 from jinx_runtime.util import now, uuid7
@@ -97,6 +98,7 @@ class Vault:
     @contextmanager
     def tx(self):
         """The database, for one transaction: everything inside is saved, or nothing is. Do not nest."""
+        diskguard.check(self.folder)          # a full disk is a sentence, not a broken turn
         with self.lock:
             if self.db is None:
                 raise Fault("E_LOCKED", "The memory is locked. Unlock it first.")
@@ -137,15 +139,18 @@ class Vault:
                 return add_device(self.db, device_name) if device_name else None
 
     def _open(self, master):
-        db, version = open_db(self.path, derive(master, "db")), None
+        # A wrong key can fail on the very first page read, which the busy_timeout and synchronous
+        # pragmas now cause, so opening is inside the same check that classifies the failure.
+        db, version, healthy, wrong_key = None, None, False, False
         try:
+            db = open_db(self.path, derive(master, "db"))
             healthy = db.execute("PRAGMA quick_check(1)").fetchone()[0] == "ok"
             version = db.execute("SELECT max(version) FROM schema_migrations").fetchone()[0]
-            wrong_key = False
         except sql.DatabaseError as e:
             healthy, wrong_key = False, "not a database" in str(e)
         if not healthy or version != SCHEMA_VERSION:
-            db.close()
+            if db is not None:
+                db.close()
             backups = sorted((self.folder / "backups").glob("jinx-*.db"))
             hint = f"The last backup is {backups[-1].name}, see scripts/restore.sh." if backups else "There is no backup."
             if wrong_key:                         # a damaged first page looks exactly the same
@@ -154,6 +159,10 @@ class Vault:
                 raise Fault("E_DAMAGED", f"The database has version {version}, this program needs {SCHEMA_VERSION}.")
             raise Fault("E_DAMAGED", f"The database is damaged and was not opened. {hint}")
         db.execute("PRAGMA journal_mode = WAL")
+        # Now that the key has opened the file: a power cut may lose the last turn, never the database,
+        # and a writer never fails because the dream cycle holds the file for a moment.
+        db.execute("PRAGMA synchronous = NORMAL")
+        db.execute("PRAGMA busy_timeout = 5000")
         self.clock = HybridClock(db.execute("SELECT id FROM devices ORDER BY paired_at, id LIMIT 1").fetchone()[0])
         if last := db.execute("SELECT max(hlc) FROM ops").fetchone()[0]:
             self.clock.ms, self.clock.n = int(last[:13]), int(last[14:18], 16)   # never step back after a restart

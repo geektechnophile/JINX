@@ -10,7 +10,7 @@ Status legend: `[x]` done and pushed, `[~]` partly done (the row says what is le
 
 | # | Change | Benefit | Effort | Status |
 |---|---|---|---|---|
-| A1 | Split `common/` into `jinx-contract` (wire models only) and `jinx-runtime` (app factory, netguard, secretscan, health, config) | the schema has one home; a runtime change cannot drag domain models along | M | `[ ]` next, together with D1–D6 |
+| A1 | Split `common/` into `jinx-contract` (wire models only) and `jinx-runtime` (app factory, netguard, secretscan, health, config) | the schema has one home; a runtime change cannot drag domain models along | M | `[x]` three packages: `jinx_contract` (wire models), `jinx_runtime` (app factory, config, errors, health, netguard, secretscan, util, metrics, modules, breaker, diskguard), `jinx_cli` (client, measure, airgap probe); `sync/merge.py` moved to sync |
 | A2 | `module.yaml` for every module: provides, requires, data, policy, health | the stack describes itself; docs, health gating and the CLI come from it | S | `[x]` |
 | A3 | Resolver: provider check, policy check, one context size per model; refused at startup | a wrong shape is a message naming the file to edit, not a 500 later | M | `[x]` |
 | A4 | `modules:` binding block in `config/jinx.yaml` + `provider: fake` for every port | provider swap by config; tests and demos need no GPU | M | `[ ]` |
@@ -28,25 +28,25 @@ Status legend: `[x]` done and pushed, `[~]` partly done (the row says what is le
 | B3 | `night` uses the day weights; the 20B becomes the opt-in `heavy` role and leaves `models.lock` | removes a 12.5 GB model that cannot fit; no eviction twice a night | S | `[x]` |
 | B4 | Residency broker (`jinx-vram`): roles, fits-or-smaller, release after idle, never evict priority 0 | one config for 8 GB and 12 GB machines; the GPU goes back to games | M | `[ ]` |
 | B5 | Boardroom 4 calls → 1 structured + 1 synthesis | −60% prefill, −40–50% latency on decision turns | M | `[ ]` |
-| B6 | Structure calls (routing, tools, progress, mood) on `small` | the big model is reserved for prose | S | `[ ]` |
+| B6 | Structure calls (routing, tools, progress, mood) on `small` | the big model is reserved for prose | S | `[x]` progress notes and the watch re-write run on `structure_role: small`; a role whose weights are missing falls back to day instead of failing the turn |
 | B7 | Streaming voice path: stream from the brain, cut sentences, overlap TTS | first audio roughly 2.4 s → 0.9 s; cancel becomes instant | L | `[ ]` |
-| B8 | Prompt prefix discipline (`num_keep`, identical bytes across boardroom calls) | cached prefill actually hits | S | `[ ]` |
+| B8 | Prompt prefix discipline (`num_keep`, identical bytes across boardroom calls) | cached prefill actually hits | S | `[x]` `num_keep` pins the first system block (rules + persona + memory), so ollama reuses the cached prefill |
 | B9 | Greeting and filler wavs cached at boot | instant presence, zero model cost | S | `[ ]` |
 | B10 | Bounded audio clips, freed on the UI's `playback` command and on expiry | flat RSS instead of growth for the container's whole life | S | `[x]` |
 | B11 | Compiled memory context per session, invalidated by a write version | one fewer round trip per turn, deterministic prompts | M | `[ ]` |
 | B12 | Embedding cache by chunk hash | a re-index stops re-embedding the corpus | S | `[ ]` |
 | B13 | Qdrant scalar int8, `always_ram: true` | 4× less vector RAM | S | `[ ]` |
-| B14 | TTS cache keyed by (voice, text hash) | repeats ~300 ms → ~5 ms | S | `[ ]` |
-| B15 | SQLite WAL, `synchronous=NORMAL`, `busy_timeout`, one writer per database | fewer stalls, no `database is locked` | S | `[ ]` |
+| B14 | TTS cache keyed by (voice, text hash) | repeats ~300 ms → ~5 ms | S | `[ ]` | `[x]` `SpeechCache` in the avatar: same sentence + same voice = no round trip, bounded at 32 phrases |
+| B15 | SQLite WAL, `synchronous=NORMAL`, `busy_timeout`, one writer per database | fewer stalls, no `database is locked` | S | `[ ]` | `[x]` `synchronous=NORMAL` and `busy_timeout=5000` on the open database (SQLite cannot take them before the key proves the file) |
 
 ## C. Stability
 
 | # | Change | Benefit | Effort | Status |
 |---|---|---|---|---|
 | C1 | `ladder` module: per-port fallbacks (brain→small, memory→SQLite FTS, voice→captions, avatar→text) | degradation instead of 500s, and the user is told | M | `[ ]` |
-| C2 | One breaker for every dependency (generalise `agent.breaker`) | a dead dependency cannot stall a turn | S | `[ ]` |
-| C3 | Ready = own health **and** dependencies healthy | orchestration stops lying about `Up` | S | `[ ]` |
-| C4 | Disk guard: under 2 GB, memory is read-only and the dream cycle pauses | no silent write failures on a full disk | S | `[ ]` |
+| C2 | One breaker for every dependency (generalise `agent.breaker`) | a dead dependency cannot stall a turn | S | `[x]` `jinx_runtime.breaker.Breaker`; the LLM queue uses it and the brain's memory client opens after 5 failures instead of waiting 30 s each. Only transport errors and 5xx count |
+| C3 | Ready = own health **and** dependencies healthy | orchestration stops lying about `Up` | S | `[x]` `/healthz` reports `deps` from `HEALTH_DEPS` (brain, agent). Reported, never enforced: a container must not restart because a neighbour did |
+| C4 | Disk guard: under 2 GB, memory is read-only and the dream cycle pauses | no silent write failures on a full disk | S | `[x]` `jinx_runtime.diskguard`, checked in `Vault.tx()`: a full disk is `E_DISK` and nothing is written |
 | C5 | `scripts/jinx verify`: sqlite integrity, Qdrant rows vs database, model hashes | corruption and drift are found before they are data loss | M | `[ ]` |
 | C6 | Deterministic replay (LLM answers keyed by prompt hash) + prompt-budget gate in CI | prompt creep and regressions caught with no GPU | M | `[ ]` |
 | C7 | 24 h soak test asserting flat RSS and VRAM | leaks are found by the machine, not the user | M | `[ ]` |

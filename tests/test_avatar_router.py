@@ -389,3 +389,26 @@ def test_the_playback_command_frees_a_sentence():
         return len(ar.router.audio)
 
     assert asyncio.run(run()) == 0
+
+
+def test_a_repeated_sentence_is_not_synthesized_twice():
+    """The greeting and the fillers are the same words: the second time costs no round trip."""
+    router = ar.Router()
+    http = FakeHttp()
+    router.http = http
+    first = asyncio.run(router.speak("Good evening.", "http://127.0.0.1:8765", "en_in_warm"))
+    second = asyncio.run(router.speak("Good evening.", "http://127.0.0.1:8765", "en_in_warm"))
+    assert len([c for c in http.calls if c[0].endswith("/speak")]) == 1
+    assert first[0] != second[0]                      # a new clip id each time, so playback can free it
+    assert first[1:] == second[1:]                    # same sound, same timings
+    assert len(router.speech) == 1
+    other = asyncio.run(router.speak("Good evening.", "http://127.0.0.1:8765", "hi_bright"))
+    assert len([c for c in http.calls if c[0].endswith("/speak")]) == 2    # another voice is another cache key
+    assert other[0] != first[0]
+
+
+def test_the_speech_cache_is_bounded():
+    cache = ar.SpeechCache(limit=2)
+    for i in range(4):
+        cache.put(f"k{i}", (b"w", 1.0, []))
+    assert len(cache) == 2 and cache.get("k0") is None and cache.get("k3") is not None

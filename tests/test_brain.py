@@ -84,7 +84,7 @@ def test_five_failures_pause_the_model_for_five_minutes(queue, ollama):
         ollama.down = False
         with pytest.raises(Fault, match="keeps failing"):
             await queue.run(Call([{"role": "user", "content": "hi"}], max_tokens=3))
-        queue.open_until = 0                              # five minutes later
+        queue.breaker.open_until = 0                      # five minutes later
         return await queue.run(Call([{"role": "user", "content": "hi"}], max_tokens=3))
     assert scenario(queue, body())
 
@@ -104,7 +104,7 @@ def test_a_long_prompt_is_a_user_mistake_not_a_broken_model(queue, ollama):
         ollama.replies = [{"error": "this model's maximum context length is 8192 tokens, but the request exceeds"}]
         with pytest.raises(Fault, match="E_TOO_LARGE"):
             await queue.run(Call([{"role": "user", "content": "hi"}], max_tokens=3))
-        return queue.failures
+        return queue.breaker.times
     assert not scenario(queue, body())                    # and it never counts towards the five-minute pause
 
 

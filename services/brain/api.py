@@ -31,6 +31,7 @@ from brain.ollama import Ollama
 from brain.router import build_prompt, budgets, cut, first_sentence, route, tool_format
 import jinx_contract as c
 from jinx_runtime.config import config
+from jinx_runtime.breaker import Breaker
 from jinx_runtime.errors import Fault, fault_from
 from jinx_runtime.app import make_app
 from jinx_runtime.util import now, tokens
@@ -116,11 +117,19 @@ def create_app(ollama_url=None, memory_url=None):
         except httpx.HTTPError:
             return {}
 
+    memory_breaker = Breaker(5, 60, 30, what="the memory service")
+
     async def ask_memory(path, body):
+        memory_breaker.check()                    # open = answer at once, do not wait for a timeout
         try:
             r = await memory.post(f"/internal/v1/{path}", json=body)
         except httpx.HTTPError as e:
+            memory_breaker.record_failure()
             raise Fault("E_BUSY", "The memory service is not answering. Try again in a moment.") from e
+        if r.status_code >= 500:                  # its fault, not the user's: count it
+            memory_breaker.record_failure()
+        else:
+            memory_breaker.record_success()       # a validation error still means it is alive
         if r.is_error:
             raise fault_from(r)
         return r.json()
@@ -208,7 +217,8 @@ def create_app(ollama_url=None, memory_url=None):
             """Section 10.4: the LLM proposes, the memory code decides. Never breaks the answer."""
             try:
                 call = Call([{"role": "system", "content": PROGRESS_PROMPT}, {"role": "user", "content": text}],
-                            2, temperature=0.2, max_tokens=200, seconds=60,
+                            2, role=cfg["chat"].get("structure_role", "small"),
+                            temperature=0.2, max_tokens=200, seconds=60,
                             format=c.flat_schema(c.ProgressItems))
                 made = await queue.run(call)
                 items = c.ProgressItems.model_validate_json(made.text).items
@@ -303,7 +313,7 @@ def create_app(ollama_url=None, memory_url=None):
             if len(text) > limit:                  # ask once for a shorter one, then cut
                 again = await queue.run(Call([{"role": "user", "content":
                     f"Say this in one sentence of at most {limit - 20} characters. Reply with only that sentence.\n\n{text}"},
-                    ], max_tokens=60))
+                    ], role=cfg["chat"].get("structure_role", "small"), max_tokens=60))
                 text = cut(first_sentence(again.text) or text, limit)
             return text
 
