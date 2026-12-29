@@ -173,7 +173,8 @@ Rules of thumb:
   `scripts/restore.sh` tests the newest backup in an empty folder,
   `scripts/restore.sh --replace <file>` puts it back and keeps the old memory in `data/before-<time>/`.
 - **Never `docker compose down -v`** unless you want to re-download the models: `-v` deletes
-  `jinx_ollama_models` and `jinx_qdrant_index`.
+  `jinx_ollama_models` and `jinx_qdrant_index` — or the `jarvis_*` pair, if `.env` still points
+  there (section 5). `down` without `-v` is always safe.
 
 **Roll back**
 
@@ -205,13 +206,37 @@ names `jarvis.local` in its subject), then `jarvis_ollama_models` → `jinx_olla
 `jarvis_qdrant_index` → `jinx_qdrant_index` — Docker cannot rename a volume, so a new one is cloned,
 and finally `setup_idempotent.sh`, `docker compose up -d`.
 
-Both volumes sit on the same filesystem, so the clone is a **hardlink** when a real copy would not
-fit (`cp -al`: the new name shares the blocks, costs no space and takes a second). The script
-decides by itself, compares file counts afterwards, and `--link-volumes` / `--copy-volumes` force
-either way. `--skip-volumes` leaves the models to setup, which re-downloads them — that needs
-internet and about 45 GB free, so it is the option for a fresh machine, not for a full disk.
-Deleting the old volume afterwards frees nothing until the shared blocks are unused: with
-hardlinks the data counted once is the same data as before the migration.
+Docker cannot rename a volume, so the models (about 21 GB) and the search index get a new one.
+The script tries three things, in this order, and says which one it used:
+
+1. **copy** — a real `cp -a`, only when the models fit twice on the disk.
+2. **hardlink** — `cp -al`: the new name shares the blocks, so it costs no space and takes a
+   second. This is what happens when a copy would not fit but both volumes sit on one filesystem.
+   It compares file counts afterwards, so a half-done clone is never trusted.
+3. **share** — on Docker Desktop every volume is *its own mount*, so even a hardlink comes back as
+   `cp: cannot create hard link …: Invalid cross-device link`. Nothing is copied then: the script
+   removes the empty new volume and writes the old name into `.env`, where `docker-compose.yml`
+   picks it up:
+
+   ```
+   OLLAMA_VOLUME=jarvis_ollama_models
+   QDRANT_VOLUME=jarvis_qdrant_index
+   ```
+
+   The stack runs the new names everywhere except those two volume names, which is invisible from
+   the outside: same models, same index, same memory. `--link-volumes` and `--copy-volumes` force
+   step 1 or 2, and `--skip-volumes` leaves the models to setup, which re-downloads them (needs
+   internet and ~45 GB free, so it is the option for a fresh machine, not for a full disk).
+
+**While `.env` holds those two lines, do not run `docker compose down -v`.** `-v` deletes the
+volumes compose knows about, and compose knows the old names now: that would delete the models and
+the index. `scripts/setup_idempotent.sh` reads the same line, so it does not demand 45 GB free.
+
+**Leaving the shared state** is optional and needs no internet: once there is room for a copy, run
+`scripts/migrate_to_jinx.sh --copy-volumes`. It copies the volumes to `jinx_*`, deletes the two
+`_VOLUME=` lines from `.env` (the script's own comment header goes with them), and the old volumes
+are then yours to `docker volume rm`. With a hardlink instead, deleting the old volume frees
+nothing until the shared blocks are gone: the data counted once is the same data as before.
 
 Nothing is deleted. The old volumes, the old image and `data/certs.jarvis-backup` stay until you
 have checked the new stack and remove them yourself:
@@ -232,7 +257,9 @@ backup adds a `jinx-*.db` beside them, and the old ones can be deleted by hand.
 |---|---|---|
 | `error while interpolating … QDRANT_KEY is missing a value` | `.env` does not exist yet | `./scripts/setup_idempotent.sh` (or `cp` the `.env` it writes) |
 | `sync` crash-loops: `unable to open database file` | `data/sync` is missing or not yours, or the container predates the repair | `ls -ld data` (must be yours) → `sudo chown -R "$(id -u):$(id -g)" data/sync` → `docker compose up -d --force-recreate sync` |
-| `migrate_to_jinx.sh` stops with `Only N MB free, copying … needs about M MB` | a byte copy of the model volume does not fit | rerun with `--link-volumes`: hardlinks share the blocks, no extra space |
+| `migrate_to_jinx.sh` says `cp refused (Invalid cross-device link)` | Docker Desktop gives every volume its own filesystem, so a hardlink is impossible, and the models do not fit twice | nothing to do: the script falls back to the shared name in `.env` (section 5). Do not `down -v` afterwards |
+| `.env` contains `OLLAMA_VOLUME=jarvis_ollama_models` | the volumes were shared instead of copied, because a copy did not fit | that is a working install; to leave it, `scripts/migrate_to_jinx.sh --copy-volumes` once there is room |
+| `migrate_to_jinx.sh` says a volume `has N of M files: a copy stopped halfway` | an interrupted copy left a partial volume, and it is not trusted | `docker volume rm jinx_ollama_models` (or the index one) and run the script again; nothing was deleted |
 | A container says `Restarting` while `up -d` said everything is fine | it is crash-looping; `up -d` reports the container, not the process | `docker compose logs --tail=50 <service>` |
 | `jinx-avatar-1` is `(unhealthy)` | its health probe asks the wrong port (fixed in `c6da5fa`: `HEALTH_PORT=8765` + `/healthz`) | pull and `docker compose up -d --build` |
 | A code change does not appear | old image, or old container | `./scripts/setup_idempotent.sh && docker compose up -d --force-recreate <service>` |

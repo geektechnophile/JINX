@@ -123,7 +123,11 @@ while read -r kind path sha url; do
   new "models/$path"
 done <config/models.lock
 
-[ -n "$(docker volume ls -q -f name=jinx_ollama_models)" ] || space 45
+# An .env written by migrate_to_jinx.sh may point at a volume this laptop already has (section 5 of
+# the runbook): then nothing is downloaded, and no 45 GB is needed.
+ollama_volume=$(sed -n 's/^OLLAMA_VOLUME=//p' .env 2>/dev/null || true)
+ollama_volume=${ollama_volume:-jinx_ollama_models}
+[ -n "$(docker volume ls -q -f "name=^${ollama_volume}$")" ] || space 45
 HOST_MODELS=$host_models docker compose -f docker-compose.yml -f docker-compose.setup.yml run --rm fetch
 docker network rm jinx_setup >/dev/null 2>&1 || true
 

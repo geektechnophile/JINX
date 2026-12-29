@@ -132,5 +132,9 @@ networks:
       com.docker.network.bridge.enable_ip_masquerade: "false"
 
 volumes:
+  # The names can be overridden from .env. Only migrate_to_jinx.sh writes them, and only when the
+  # disk was too full to copy the models: then the stack keeps using the volume it already has.
   ollama_models:
+    name: ${OLLAMA_VOLUME:-jinx_ollama_models}
   qdrant_index:
+    name: ${QDRANT_VOLUME:-jinx_qdrant_index}
