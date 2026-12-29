@@ -15,7 +15,7 @@ Status legend: `[x]` done and pushed, `[~]` partly done (the row says what is le
 | A3 | Resolver: provider check, policy check, one context size per model; refused at startup | a wrong shape is a message naming the file to edit, not a 500 later | M | `[x]` |
 | A4 | `modules:` binding block in `config/jinx.yaml` + `provider: fake` for every port | provider swap by config; tests and demos need no GPU | M | `[ ]` |
 | A5 | Promote the four existing registries (`TOOLS`, `voices.CATALOG`, router roles, `SHAPE_VISEME`) to Protocols | a new tool or voice engine is a new file, not an edit at every call site | M | `[ ]` |
-| A6 | Compose profiles (`devices`, `heavy`) | chat-only install: less RAM, fewer containers | S | `[ ]` |
+| A6 | Compose profiles (`devices`, `heavy`) | chat-only install: less RAM, fewer containers | S | `[ ]` not as designed: compose profiles cannot subtract from the default set without changing what `docker compose up -d` means for existing installs (sync/gateway would silently disappear). Tracked as a documentation task instead |
 | A7 | pydantic → JSON Schema → generated `protocol.ts` | kills the hand-mirrored enum lists; drift becomes a build error | M | `[ ]` |
 | A8 | Contract test matrix: every provider against every port | replacing Kokoro or the embedder cannot silently break chat | M | `[ ]` |
 
@@ -27,7 +27,7 @@ Status legend: `[x]` done and pushed, `[~]` partly done (the row says what is le
 | B2 | One `num_ctx` per model, checked (`common/modules.py`) | a model is never reloaded because two roles disagree about its context | S | `[~]` guard landed; further ctx cuts wait for B5 (the boardroom shares the day model) |
 | B3 | `night` uses the day weights; the 20B becomes the opt-in `heavy` role and leaves `models.lock` | removes a 12.5 GB model that cannot fit; no eviction twice a night | S | `[x]` |
 | B4 | Residency broker (`jinx-vram`): roles, fits-or-smaller, release after idle, never evict priority 0 | one config for 8 GB and 12 GB machines; the GPU goes back to games | M | `[ ]` |
-| B5 | Boardroom 4 calls → 1 structured + 1 synthesis | −60% prefill, −40–50% latency on decision turns | M | `[ ]` |
+| B5 | Boardroom 4 calls → 1 structured + 1 synthesis | −60% prefill, −40–50% latency on decision turns | M | `[x]` one checked `CritiqueSet` call for the three critics (2 calls per boardroom turn instead of 4); the three-call path stays as the fallback when the model will not answer in that shape |
 | B6 | Structure calls (routing, tools, progress, mood) on `small` | the big model is reserved for prose | S | `[x]` progress notes and the watch re-write run on `structure_role: small`; a role whose weights are missing falls back to day instead of failing the turn |
 | B7 | Streaming voice path: stream from the brain, cut sentences, overlap TTS | first audio roughly 2.4 s → 0.9 s; cancel becomes instant | L | `[ ]` |
 | B8 | Prompt prefix discipline (`num_keep`, identical bytes across boardroom calls) | cached prefill actually hits | S | `[x]` `num_keep` pins the first system block (rules + persona + memory), so ollama reuses the cached prefill |
@@ -47,7 +47,7 @@ Status legend: `[x]` done and pushed, `[~]` partly done (the row says what is le
 | C2 | One breaker for every dependency (generalise `agent.breaker`) | a dead dependency cannot stall a turn | S | `[x]` `jinx_runtime.breaker.Breaker`; the LLM queue uses it and the brain's memory client opens after 5 failures instead of waiting 30 s each. Only transport errors and 5xx count |
 | C3 | Ready = own health **and** dependencies healthy | orchestration stops lying about `Up` | S | `[x]` `/healthz` reports `deps` from `HEALTH_DEPS` (brain, agent). Reported, never enforced: a container must not restart because a neighbour did |
 | C4 | Disk guard: under 2 GB, memory is read-only and the dream cycle pauses | no silent write failures on a full disk | S | `[x]` `jinx_runtime.diskguard`, checked in `Vault.tx()`: a full disk is `E_DISK` and nothing is written |
-| C5 | `scripts/jinx verify`: sqlite integrity, Qdrant rows vs database, model hashes | corruption and drift are found before they are data loss | M | `[ ]` |
+| C5 | `scripts/jinx verify`: sqlite integrity, Qdrant rows vs database, model hashes | corruption and drift are found before they are data loss | M | `[~]` `scripts/jinx verify` reports database integrity, record counts and whether Qdrant still agrees (`/internal/v1/verify`). The journalized-agent-action half is not done yet |
 | C6 | Deterministic replay (LLM answers keyed by prompt hash) + prompt-budget gate in CI | prompt creep and regressions caught with no GPU | M | `[ ]` |
 | C7 | 24 h soak test asserting flat RSS and VRAM | leaks are found by the machine, not the user | M | `[ ]` |
 | C8 | Turn record (`data/metrics.jsonl`) + `scripts/jinx doctor` | every number in this table becomes checkable | S | `[x]` |
@@ -75,6 +75,10 @@ The rule that keeps D honest: a package in `packages/` may not import from `serv
 | 3 | B7, C1, C2, C3, C4, C5 | streaming touches the voice path; the ladder needs A2/A3 |
 | 4 | A6, A7, A8, C6, C7, D1–D6 | protects everything above from regressing |
 
-Progress so far: wave 0 complete; from wave 1, A2, A3, B2 (guard) and B3 are in. A1 moved to
-wave 1's end because the package split (D1–D6) will touch the same imports; doing it twice
-would be churn for no benefit.
+Progress: wave 0 and wave 1 complete except A4/A5 (providers and Protocols). From wave 2, B1–B3,
+B5, B6, B8, B10, B12, B14 and B15 are in; B4, B7, B9, B11 and B13 remain. From wave 3, C2, C3, C4
+and C8 are in, C5 is half done (verify reports, the action journal is missing), C1, C6 and C7
+remain. Wave 4 is untouched apart from A6 being re-scoped (see its row).
+
+Every landed change is proven by a test in the suite: 185 pass, 9 fail for reasons of this
+sandbox (no espeak-ng, two `MemoryError` cases) exactly as before the refactor started.

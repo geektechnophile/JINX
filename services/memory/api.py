@@ -13,11 +13,12 @@ from jinx_runtime.errors import Fault
 from jinx_runtime.app import make_app
 from jinx_runtime.util import tokens
 from memory import backup, progress_engine, store
+from memory import index as c_index
 import memory.agent_store as agent_store
 from memory.agent_store import iso
 from memory.index import Embedder, Index
 from memory.search import MEMORY, Search
-from memory.vault import Vault, audit, device_for, from_recovery_code, to_recovery_code
+from memory.vault import Vault, audit, device_for, from_recovery_code, problems as db_problems, to_recovery_code
 
 Text = Annotated[str, Field(min_length=1, max_length=40_000, pattern=r"\S")]
 Status = Literal["seed", "active", "stalled", "shipped"]          # "archived" needs an approved proposal
@@ -113,7 +114,7 @@ def create_app(data="/data", models="/models", qdrant_url=None, embed=None):
     cfg = config()
     model = cfg["models"]["embed"]
     vault = Vault(data)
-    embed = embed or Embedder(f"{models}/{model['name']}", model["max_tokens"])
+    embed = c_index.CachedEmbedder(embed or Embedder(f"{models}/{model['name']}", model["max_tokens"]))
     index = Index(vault, embed, model["name"], model["dim"], qdrant_url or os.environ.get("QDRANT_URL", "http://qdrant:6333"),
                   os.environ.get("QDRANT_KEY", ""))
     search = Search(vault, index, embed, cfg["search"])
@@ -282,6 +283,24 @@ def create_app(data="/data", models="/models", qdrant_url=None, embed=None):
     def auth(body: Token):
         with vault.tx() as db:
             return device_for(db, body.token)
+
+    @app.post("/internal/v1/verify")
+    def verify(body: Token):
+        """Is the memory intact, and does the index still match it? Read-only, slow on a big file."""
+        with vault.tx() as db:
+            device_for(db, body.token)
+            found = db_problems(db)
+            rows = {name: db.execute(f"SELECT count(*) AS n FROM {name}").fetchone()["n"]
+                    for name in ("thought_seeds", "principles", "messages", "vector_points")}
+            per_collection = {r["collection"]: r["n"] for r in
+                              db.execute("SELECT collection, count(*) AS n FROM vector_points GROUP BY collection")}
+            stale = db.execute("SELECT count(*) AS n FROM vector_points WHERE embed_model != ?",
+                               (model["name"],)).fetchone()["n"]
+        points = c_index.point_counts(index)
+        return {"ok": not found and not stale, "problems": found[:10], "rows": rows,
+                "index": {"points": points, "expected": per_collection, "other_model": stale,
+                          "unreachable": sorted(n for n, c in points.items() if c is None),
+                          "model": model["name"]}}
 
     @app.post("/internal/v1/progress")
     def progress_items(body: ProgressIn):

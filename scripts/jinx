@@ -8,6 +8,7 @@
 #   scripts/jinx status           is the model fully on the GPU?
 #   scripts/jinx measure [100]    how fast does the first word come?
 #   scripts/jinx lock             close the memory and drop the key
+#   scripts/jinx verify           is the database intact, and does the index still agree with it
 #   scripts/jinx doctor           is it healthy, where is the GPU memory going, how fast were the last turns
 #   scripts/jinx modules          what this stack is made of, and whether the parts fit together
 set -euo pipefail

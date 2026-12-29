@@ -148,3 +148,34 @@ def test_an_idea_touched_on_three_days_is_marked_circular(stack):
                                  "text": "What about the marketplace for the invoice app?", "device": "laptop",
                                  "budget": {"principles": 200, "memory": 850, "recent": 750}}).json()
     assert turn["circular"] == [idea]
+
+
+def test_verify_says_the_database_is_intact_and_the_index_is_the_one_it_expects(stack):
+    """scripts/jinx verify asks this: integrity first, then whether Qdrant still matches the records."""
+    stack.mem("POST", "ideas", {"text": "Build the invoice app with SQLite", "domain": "professional"})
+    stack.settle()
+    report = stack.http.post(f"{stack.memory.url}/internal/v1/verify",
+                             json={"token": stack.http.headers["Authorization"].removeprefix("Bearer ")}).json()
+    assert report["ok"] is True and report["problems"] == []
+    assert report["rows"]["thought_seeds"] == 1
+    assert report["index"]["model"] == "bge-small-en-v1.5"
+    assert report["index"]["points"].get("ideas") == report["index"]["expected"].get("ideas")
+    assert "sessions" in report["index"]["points"]
+
+
+def test_the_same_text_is_never_embedded_twice():
+    """A rebuild must cost the CPU what is new, not what the memory already holds."""
+    from memory.index import CachedEmbedder
+
+    calls = []
+
+    def inner(texts):
+        calls.append(list(texts))
+        return [[float(len(t))] * 4 for t in texts]
+
+    cache = CachedEmbedder(inner, limit=3)
+    assert cache(["alpha", "beta", "alpha"]) == [[5.0] * 4, [4.0] * 4, [5.0] * 4]
+    assert calls == [["alpha", "beta"]]                       # the repeat cost nothing
+    cache(["gamma", "delta", "alpha"])
+    assert calls[1] == ["gamma", "delta"]                     # alpha again from the cache
+    assert len(cache) <= 3                                    # and the cache itself is bounded

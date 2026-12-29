@@ -20,9 +20,9 @@ HELP = """In a chat:
 class Client:
     def __init__(self, url=None, token=None):
         self.session = None                      # the current conversation
-        token = token or (Path("/token").read_text().strip() if Path("/token").exists() else "none")
+        self.token = token or (Path("/token").read_text().strip() if Path("/token").exists() else "none")
         self.http = httpx.Client(base_url=url or os.environ.get("JINX_URL", "http://127.0.0.1:8400"),
-                                 headers={"Authorization": f"Bearer {token}"}, timeout=httpx.Timeout(None, connect=5),
+                                 headers={"Authorization": f"Bearer {self.token}"}, timeout=httpx.Timeout(None, connect=5),
                                  trust_env=False)
 
     def call(self, method, path, body=None):
@@ -35,6 +35,25 @@ class Client:
         if r.is_error:
             raise fault_from(r)
         return r.json()
+
+    def verify(self):
+        """Is the database intact, and does the search index still agree with it? One line each."""
+        report = self.call("POST", "/internal/v1/verify", {"token": self.token})
+        print(f"database: {'intact' if report['ok'] else 'PROBLEMS'}")
+        for problem in report["problems"]:
+            print(f"  ! {problem}")
+        rows, found = report["rows"], report["index"]
+        print(f"records:  {rows['thought_seeds']} ideas, {rows['principles']} principles, {rows['messages']} messages")
+        print(f"index:    {rows['vector_points']} vectors recorded, model {found['model']}"
+              f"{', ' + str(found['other_model']) + ' from another model' if found['other_model'] else ''}")
+        for name in found["unreachable"]:
+            print(f"  ! the {name} collection cannot be read: run setup again, or rebuild the index")
+        for name, count in found["points"].items():
+            expected = found["expected"].get(name, 0)
+            if count is not None and count != expected:
+                print(f"  ! {name}: Qdrant has {count} points, the database expects {expected}"
+                      f" (the index catches up on its own; scripts/jinx find still works)")
+        return report["ok"]
 
     # ---------- chat ----------
     def stream(self, text):
@@ -163,6 +182,8 @@ def main(args):
                 client.chat()
             case ["vault", action]:
                 client.vault(action)
+            case ["verify"]:
+                sys.exit(not client.verify())
             case ["measure", *count]:
                 from jinx_cli.measure import measure
                 sys.exit(not measure(client, *map(int, count)))

@@ -52,6 +52,36 @@ class Embedder:
         return (out / np.linalg.norm(out, axis=1, keepdims=True)).tolist()
 
 
+class CachedEmbedder:
+    """Vectors for text already seen, keyed by the text itself.
+
+    A rebuild re-embeds everything, and the same sentence appears in several records (an idea
+    quoted in a message, a principle repeated in a note). This keeps the CPU work proportional
+    to new text, and the boundary is small enough to keep the cache in memory.
+    """
+
+    def __init__(self, inner, limit=8192):
+        self.inner, self.limit = inner, limit
+        self._items: dict = {}                      # sha256(text) -> vector, insertion ordered
+
+    def __len__(self) -> int:
+        return len(self._items)
+
+    def __call__(self, texts):
+        keys = [hashlib.sha256(t.encode()).hexdigest() for t in texts]
+        held = {key: self._items[key] for key in keys if key in self._items}   # before any trimming
+        # Once per new text, even if the same sentence was asked for twice in this one batch.
+        missing = list(dict.fromkeys(key for key in keys if key not in self._items))
+        fresh = {}
+        if missing:
+            by_key = dict(zip(keys, texts))
+            fresh = dict(zip(missing, self.inner([by_key[key] for key in missing])))
+            self._items.update(fresh)
+            while len(self._items) > self.limit:
+                self._items.pop(next(iter(self._items)))
+        return [fresh[key] if key in fresh else held[key] for key in keys]
+
+
 class Index:
     def __init__(self, vault, embed, model_name, dim, url, api_key):
         self.vault, self.embed, self.model_name, self.dim = vault, embed, model_name, dim
@@ -188,3 +218,18 @@ class Index:
                 log.warning("index: waiting, %s", type(e).__name__)
                 self.wake.clear()
                 self.wake.wait(5)
+
+
+def point_counts(index):
+    """{collection: points in Qdrant}. Used by scripts/jinx verify to compare with the database."""
+    counts = {}
+    for entity, name in COLLECTION.items():
+        try:
+            counts[name] = index._call("POST", f"/collections/{name}/points/scroll",
+                                       limit=1, with_payload=False, with_vector=False).get("count")
+            if counts[name] is None:                      # some versions answer only the page
+                counts[name] = len(index._call("POST", f"/collections/{name}/points/scroll",
+                                               limit=10_000, with_payload=False, with_vector=False)["points"])
+        except Exception:                                 # noqa: BLE001 - a missing collection is a finding
+            counts[name] = None
+    return counts
