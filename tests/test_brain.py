@@ -269,3 +269,16 @@ def test_the_avatar_route_and_the_plain_route_share_one_prompt_shape(stack):
     streamed, plain = stack.ollama.prompts[-2], stack.ollama.prompts[-1]
     assert streamed["messages"] == plain["messages"]
     assert streamed["options"]["num_predict"] == plain["options"]["num_predict"]
+
+
+def test_the_same_prompt_replays_the_same_answer(stack):
+    """C6: one model call recorded, then the same bytes answered from the recording — no GPU."""
+    import jinx_testkit as kit
+    stack.ollama.replay = kit.Replay()
+    first = stack.chat("what should I do about the invoice app?")
+    second = stack.chat("what should I do about the invoice app?")
+    assert first[0] == second[0] == 200
+    text_of = lambda lines: " ".join(line.get("text", "") for line in lines)
+    assert text_of(first[1]) == text_of(second[1]) and text_of(first[1])
+    assert len(stack.ollama.replay) >= 1
+    assert "Hello there" in " ".join(text_of(first[1]).split())    # the recorded words, not a new sample

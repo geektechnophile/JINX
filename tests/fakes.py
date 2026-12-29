@@ -189,6 +189,7 @@ class FakeOllama:
         self.replies, self.loaded, self.prompts, self.log = [], {}, [], []
         self.pace, self.active, self.most_active, self.finished = 0.0, 0, 0, 0
         self.does_not_fit, self.no_memory, self.down = set(), set(), False
+        self.replay = None                     # jinx_testkit.Replay: record the first answer, repeat it after
         self.crash_error = "llama runner process has terminated"
         self.app = Starlette(routes=[Route("/api/chat", self.chat, methods=["POST"]), Route("/api/ps", self.ps)])
 
@@ -226,6 +227,13 @@ class FakeOllama:
             reply = "Hello there."
         if isinstance(reply, dict):
             return JSONResponse(reply, 400)
+        if self.replay is not None:                 # C6: the same prompt always gets the same words
+            import jinx_testkit as kit
+            shape = {k: body.get(k) for k in ("format", "options") if body.get(k) is not None}
+            try:
+                reply = self.replay.lookup(body["messages"], shape)
+            except kit.MissingAnswer:
+                self.replay.record(body["messages"], reply, shape)
         return StreamingResponse(self.stream(reply), media_type="application/x-ndjson")
 
     async def stream(self, reply):

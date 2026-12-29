@@ -109,4 +109,9 @@ sync:
   pairing_code_minutes: 5
   max_blob_mb: 20
 
+observe:                            # the prompt budget gate in tests/test_replay.py
+  budget:
+    fast_prompt_tokens: 2600        # a normal turn: rules + memory + history
+    boardroom_prompt_tokens: 6800   # a decision turn: the same, plus the critiques and the synthesis
+
 retention: {log_days: 14, finished_runs_days: 90, backups_daily: 7, backups_weekly: 4}

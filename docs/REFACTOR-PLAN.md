@@ -48,7 +48,7 @@ Status legend: `[x]` done and pushed, `[~]` partly done (the row says what is le
 | C3 | Ready = own health **and** dependencies healthy | orchestration stops lying about `Up` | S | `[x]` `/healthz` reports `deps` from `HEALTH_DEPS` (brain, agent). Reported, never enforced: a container must not restart because a neighbour did |
 | C4 | Disk guard: under 2 GB, memory is read-only and the dream cycle pauses | no silent write failures on a full disk | S | `[x]` `jinx_runtime.diskguard`, checked in `Vault.tx()`: a full disk is `E_DISK` and nothing is written |
 | C5 | `scripts/jinx verify`: sqlite integrity, Qdrant rows vs database, model hashes | corruption and drift are found before they are data loss | M | `[x]` `scripts/jinx verify` reports database integrity, record counts, whether Qdrant still agrees, and the agent's journal (`/internal/v1/verify`): how many actions ran, their states, and any that cannot be undone or never finished — an action that never finished makes `ok` false, because the owner was promised every write is reversible |
-| C6 | Deterministic replay (LLM answers keyed by prompt hash) + prompt-budget gate in CI | prompt creep and regressions caught with no GPU | M | `[ ]` |
+| C6 | Deterministic replay (LLM answers keyed by prompt hash) + prompt-budget gate in CI | prompt creep and regressions caught with no GPU | M | `[x]` `jinx_testkit`: `Replay` keys an answer by the hash of its prompt and refuses to answer a prompt that was never recorded, `Budget` measures a lane against `observe.budget` (2600 fast, 6800 boardroom). `tests/test_replay.py` holds the recorded prompt hashes in `tests/fixtures/prompts.json` — re-record with `python tests/test_replay.py --record` — and the fake Ollama can record once then replay, so the suite runs without a GPU |
 | C7 | 24 h soak test asserting flat RSS and VRAM | leaks are found by the machine, not the user | M | `[ ]` |
 | C8 | Turn record (`data/metrics.jsonl`) + `scripts/jinx doctor` | every number in this table becomes checkable | S | `[x]` |
 
@@ -77,9 +77,9 @@ The rule that keeps D honest: a package in `packages/` may not import from `serv
 
 Progress: wave 0 and wave 1 complete except A4/A5 (providers and Protocols). From wave 2, B1–B3,
 B5, B6, B7, B8, B9, B10, B12, B14 and B15 are in; B4, B11 and B13 remain. From wave 3, C2, C3, C4
-C1, C2, C3, C4, C5 and C8 are in; C6 and C7 remain. Wave 4 is untouched apart from A6 being re-scoped (see its row).
+C1–C6 and C8 are in; C7 (the 24 h soak) remains. Wave 4 is untouched apart from A6 being re-scoped (see its row).
 
-Every landed change is proven by a test in the suite: 197 pass, 9 fail for reasons of this
+Every landed change is proven by a test in the suite: 202 pass, 9 fail for reasons of this
 sandbox (no espeak-ng, two `MemoryError` cases) exactly as before the refactor started.
 
 B7 keeps the wire protocol at v1: the brain grew an *internal* route (`/internal/v1/llm/stream`),
