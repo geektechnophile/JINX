@@ -82,15 +82,15 @@ the measured numbers on real hardware are listed as open in the design document 
 | **talk to it in a browser** | `cd clients/desktop-ui && npm install && npm run dev` → open `http://localhost:5173` |
 | **have the floating desktop window** | `cd clients/desktop-ui && npm run build && npm run electron` (Electron libs in the [runbook](docs/RUN-AND-UPDATE.md#3-the-avatar-ui)) |
 | **use it from the terminal** | `scripts/jinx ask "…"`, `idea "…"`, `principle "…"`, `find "…"`, `ideas`, `principles`, `backup`, `status`, `measure`, `lock` |
-| **see why it is slow, or what the GPU is doing** | `scripts/jinx doctor` — stack, which model is loaded and how much of it is really in VRAM, GPU, per-container memory, disk, and the last five turns with first-word latency |
+| **see why it is slow, or what the GPU is doing** | `scripts/jinx doctor` — stack, which model is loaded and how much of it is really in VRAM, GPU, per-container memory, disk, and the turn report (`jinx_observe`: counts, first-word p50/p95, prompt size, model swaps, word-only searches) |
 | **see what the stack is made of** | `scripts/jinx modules` — every module's provides/needs from its `module.yaml`, plus the contradictions that would stop it starting |
 | **start / stop / watch logs** | `docker compose up -d` · `stop` · `down` · `logs -f <service>` · `ps` |
 | **prove nothing gets out** | `scripts/verify_airgap.sh` (every JINX line `SEALED`) |
-| **run the tests** | `scripts/test.sh` — 160+ tests, offline, no GPU needed |
+| **run the tests** | `scripts/test.sh` — 240+ tests, offline, no GPU needed; the recorded-prompt gate and the fake providers run there too |
 | **update to a newer commit** | [runbook §4](docs/RUN-AND-UPDATE.md#4-update-to-a-newer-commit): fetch → merge → `./scripts/setup_idempotent.sh` → `up -d` |
-| **know the memory is intact** | `scripts/jinx verify` — database integrity, record counts, and whether the search index still agrees with them |
+| **know the memory is intact** | `scripts/jinx verify` — database integrity, record counts, whether the search index still agrees with them, and the agent's journal (which actions ran, and any that cannot be undone or never finished) |
 | **back up or restore** | `scripts/jinx backup` · `scripts/restore.sh` · `scripts/restore.sh --replace <file>` |
-| **change a model, voice, threshold** | `config/jinx.yaml` — models, prompts, search, agent budgets, dream window, nudge caps, energy, voice timings, sync, retention |
+| **change a model, voice, threshold** | `config/jinx.yaml` — `modules:` (which provider answers each port; `fake` needs no GPU), `residency:` (one card, several roles), models, prompts, search, agent budgets, dream window, nudge caps, energy, voice timings, sync, retention |
 | **choose her voice** | pick from the catalog in `services/voice/voices.py` (or the UI's settings dialog); ids are shared with `clients/desktop-ui/src/core/protocol.ts` |
 | **pair my phone and watch** | `POST /v1/sync/pairing` from the desktop side, then `POST /sync/v1/pair` on `:8444` — [design §13](docs/JINX-HLD-and-5-Sprint-Plan.md#13-gravity-sync) |
 | **understand the design** | [`docs/JINX-HLD-and-5-Sprint-Plan.md`](docs/JINX-HLD-and-5-Sprint-Plan.md) — architecture, contracts, the five sprints and their exit gates |
@@ -119,8 +119,9 @@ sync over TLS), `:8765` (avatar UI WebSocket). Everything else is internal to th
 | `clients/desktop-ui/` | The Jinx avatar UI: React + Three.js, runs in a browser or in Electron. Its own [README](clients/desktop-ui/README.md). |
 | `clients/android/` | Phone, watch and shared code (`npm test` in `clients/android`). |
 | `config/` | `Caddyfile` (the only door), `jinx.yaml` (every knob), `models.lock` (each model pinned by SHA-256). |
-| `scripts/` | `setup_idempotent.sh`, `jinx` (the command line), `verify_airgap.sh`, `restore.sh`, `migrate_to_jinx.sh`, `test.sh`, `check_sprint1.sh`, `firewall.ps1`. |
-| `services/jinx_contract/__init__.py` | The shared event and data contracts (pydantic, one home). |
+| `scripts/` | `setup_idempotent.sh`, `jinx` (the command line), `verify_airgap.sh`, `restore.sh`, `migrate_to_jinx.sh`, `test.sh`, `check_sprint1.sh`, `firewall.ps1`, `doctor.sh`, `soak.sh` (the long memory test), `gen_protocol.py` (the client's vocabulary from Python), `build_packages.py` (the reusable packages). |
+| `packages/` | Six reusable libraries — `jinx-vram`, `jinx-ladder`, `jinx-speech`, `jinx-guard`, `jinx-observe`, `jinx-testkit` — with the rule enforced by `scripts/build_packages.py --check`: a package may not import from `services/`. |
+| `services/jinx_contract/` | The shared event and data contracts (pydantic, one home), the ports (`ports.py`) and the wire vocabulary (`vocabulary.py`). |
 | `tests/` | The automated tests and their fakes (Ollama, Qdrant, embeddings, both voice models). |
 | `data/` | Your encrypted state, made by setup. Never in Git. |
 
