@@ -202,9 +202,16 @@ to the old project name), `data/jarvis.db` → `data/jinx.db` (with `-wal` and `
 `data/backups/jarvis-*.db` → `jinx-*.db` (the prefix is what the code looks for, so old backups are
 otherwise invisible), `JARVIS_USER` → `JINX_USER` in `.env`, a fresh phone certificate (the old one
 names `jarvis.local` in its subject), then `jarvis_ollama_models` → `jinx_ollama_models` and
-`jarvis_qdrant_index` → `jinx_qdrant_index` — Docker cannot rename a volume, so it is **copied**
-(needs free space equal to its size; `--skip-volumes` instead re-downloads the models), and finally
-`setup_idempotent.sh`, `docker compose up -d`.
+`jarvis_qdrant_index` → `jinx_qdrant_index` — Docker cannot rename a volume, so a new one is cloned,
+and finally `setup_idempotent.sh`, `docker compose up -d`.
+
+Both volumes sit on the same filesystem, so the clone is a **hardlink** when a real copy would not
+fit (`cp -al`: the new name shares the blocks, costs no space and takes a second). The script
+decides by itself, compares file counts afterwards, and `--link-volumes` / `--copy-volumes` force
+either way. `--skip-volumes` leaves the models to setup, which re-downloads them — that needs
+internet and about 45 GB free, so it is the option for a fresh machine, not for a full disk.
+Deleting the old volume afterwards frees nothing until the shared blocks are unused: with
+hardlinks the data counted once is the same data as before the migration.
 
 Nothing is deleted. The old volumes, the old image and `data/certs.jarvis-backup` stay until you
 have checked the new stack and remove them yourself:
@@ -225,6 +232,7 @@ backup adds a `jinx-*.db` beside them, and the old ones can be deleted by hand.
 |---|---|---|
 | `error while interpolating … QDRANT_KEY is missing a value` | `.env` does not exist yet | `./scripts/setup_idempotent.sh` (or `cp` the `.env` it writes) |
 | `sync` crash-loops: `unable to open database file` | `data/sync` is missing or not yours, or the container predates the repair | `ls -ld data` (must be yours) → `sudo chown -R "$(id -u):$(id -g)" data/sync` → `docker compose up -d --force-recreate sync` |
+| `migrate_to_jinx.sh` stops with `Only N MB free, copying … needs about M MB` | a byte copy of the model volume does not fit | rerun with `--link-volumes`: hardlinks share the blocks, no extra space |
 | A container says `Restarting` while `up -d` said everything is fine | it is crash-looping; `up -d` reports the container, not the process | `docker compose logs --tail=50 <service>` |
 | `jinx-avatar-1` is `(unhealthy)` | its health probe asks the wrong port (fixed in `c6da5fa`: `HEALTH_PORT=8765` + `/healthz`) | pull and `docker compose up -d --build` |
 | A code change does not appear | old image, or old container | `./scripts/setup_idempotent.sh && docker compose up -d --force-recreate <service>` |

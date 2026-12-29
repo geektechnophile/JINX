@@ -3,8 +3,12 @@
 #
 #   scripts/migrate_to_jinx.sh --dry-run        show every step, change nothing
 #   scripts/migrate_to_jinx.sh                  migrate; keeps memory, backups, models and the index
-#   scripts/migrate_to_jinx.sh --skip-volumes   do not copy the model volumes (frees no disk: they are
-#                                               re-downloaded by setup, needs internet and ~45 GB again)
+#   scripts/migrate_to_jinx.sh --link-volumes   clone the model volumes by hardlink (instant, no extra space)
+#   scripts/migrate_to_jinx.sh --copy-volumes   force a real byte copy
+#   scripts/migrate_to_jinx.sh --skip-volumes   leave the volumes to setup (it downloads the models again)
+#
+# The volumes are cloned by hardlink automatically when a real copy would not fit: they live on the
+# same filesystem, so the new name shares the blocks instead of duplicating 20+ GB.
 #
 # What it moves: data/jarvis.db (+ -wal, -shm) -> data/jinx.db, data/backups/jarvis-*.db -> jinx-*.db,
 # JARVIS_USER in .env -> JINX_USER, the phone certificate (the new name is in its subject, so setup
@@ -15,11 +19,13 @@ set -euo pipefail
 cd "$(dirname "$(readlink -f "$0")")/.."
 . scripts/lib.sh
 
-dry=; volumes=1
+dry=; volumes=1; clone=auto
 for argument in "$@"; do
   case $argument in
     --dry-run) dry=1 ;;
     --skip-volumes) volumes= ;;
+    --link-volumes) clone=link ;;
+    --copy-volumes) clone=copy ;;
     -h | --help) sed -n '2,/^set /{/^set /d;s/^# \{0,1\}//;p}' "$0"; exit 0 ;;
     *) die "Unknown option: $argument (try --help)" ;;
   esac
@@ -90,13 +96,15 @@ echo; echo "5. Phone certificate"
 if [ -f data/certs/lan.crt ] && ! openssl x509 -in data/certs/lan.crt -noout -text 2>/dev/null | grep -q "jinx.local"; then
   echo "  the old certificate names jarvis.local; setup makes a fresh one (phones must re-trust the fingerprint)"
   run mv data/certs "data/certs.jarvis-backup"
+elif [ -d data/certs.jarvis-backup ] && [ ! -d data/certs ]; then
+  echo "  already set aside by an earlier run; setup makes the new one"
 else
   echo "  already correct"
 fi
 
 # ---- 6. the two volumes: Docker cannot rename one, so it is copied ----
 if [ -n "$volumes" ]; then
-  echo; echo "6. Copying the model volumes (nothing is re-downloaded)"
+  echo; echo "6. Cloning the model volumes (nothing is re-downloaded)"
   image=$APP
   docker image inspect "$image" >/dev/null 2>&1 || image="jarvis/app:2.0.0"
   if ! docker image inspect "$image" >/dev/null 2>&1; then
@@ -105,22 +113,58 @@ if [ -n "$volumes" ]; then
     volumes=
   fi
 fi
+# Both volumes live on the same filesystem, so a hardlink clone makes the new name for free:
+# same blocks, two directory entries. Use it when a real copy cannot fit, or when asked.
+clone_volume() {
+  local source=$1 target=$2 mode=$3
+  run docker volume create "$target"
+  if [ "$mode" = link ]; then
+    docker run --rm --pull never --user 0 -v "$source:/from:ro" -v "$target:/to" "$image" \
+      sh -c 'cp -al /from/. /to/'
+  else
+    docker run --rm --pull never --user 0 -v "$source:/from:ro" -v "$target:/to" "$image" \
+      sh -c 'cp -a /from/. /to/'
+  fi
+}
 if [ -n "$volumes" ]; then
-  for pair in ollama_models:"~45 GB of models" qdrant_index:"the search index"; do
+  for pair in ollama_models:"the models" qdrant_index:"the search index"; do
     source=jarvis_${pair%%:*}; target=jinx_${pair%%:*}; what=${pair#*:}
     docker volume inspect "$source" >/dev/null 2>&1 || continue
     if docker volume inspect "$target" >/dev/null 2>&1; then
       echo "  $target already exists: left alone"
       continue
     fi
-    free=$(df -BG --output=avail . | tail -1 | tr -dc 0-9)
-    need=$(docker run --rm --pull never -v "$source:/from:ro" --entrypoint du "$image" -sm /from 2>/dev/null | awk '{print $1+512}' || echo 0)
-    [ "$free" -ge "${need:-0}" ] ||
-      die "Only $free MB free, the copy of $source needs about $need MB. Free space, or rerun with --skip-volumes (the models would be downloaded again)."
-    echo "  $source -> $target ($what, about ${need} MB)"
-    run docker volume create "$target"
-    run docker run --rm --pull never --user 0 -v "$source:/from:ro" -v "$target:/to" "$image" \
-      sh -c 'cd /from && cp -a . /to/'
+    # Both numbers in MB, so they can be compared: df asks for MB, du reports MB.
+    free=$(df -BM --output=avail . | tail -1 | tr -dc 0-9)
+    # One number, digits only: a stray line from docker must never become an arithmetic error.
+    need=$(docker run --rm --pull never -v "$source:/from:ro" --entrypoint du "$image" -sm /from 2>/dev/null |
+           awk 'END {print $1}' | tr -dc 0-9)
+    need=$(( ${need:-0} + 1024 ))                       # a little headroom, in MB
+    mode=$clone
+    if [ "$mode" = auto ]; then
+      if [ "${free:-0}" -lt "$need" ]; then mode=link; else mode=copy; fi
+    fi
+    if [ "$mode" = link ]; then
+      echo "  $source -> $target ($what): hardlinked"
+      if [ "$clone" = auto ]; then
+        echo "    a real copy needs about ${need} MB and only ${free} MB is free, so the new name"
+        echo "    shares the same blocks: same data, no extra space, and it is instant"
+      else
+        echo "    asked for hardlinks: the new name shares the same blocks, no extra space"
+      fi
+    else
+      [ "${free:-0}" -ge "$need" ] ||
+        die "Only $free MB free, copying $source needs about $need MB. Run with --link-volumes (hardlinks, no extra space)."
+      echo "  $source -> $target ($what, about ${need} MB of real copy)"
+    fi
+    clone_volume "$source" "$target" "$mode"
+    if [ -z "$dry" ]; then
+      from_count=$(docker run --rm --pull never -v "$source:/from:ro" --entrypoint find "$image" /from -type f 2>/dev/null | wc -l)
+      to_count=$(docker run --rm --pull never -v "$target:/to:ro" --entrypoint find "$image" /to -type f 2>/dev/null | wc -l)
+      [ "$from_count" = "$to_count" ] ||
+        die "$target has $to_count files but $source has $from_count. Remove the new volume (docker volume rm $target) and try again."
+      echo "    checked: $to_count files in both"
+    fi
   done
 fi
 
