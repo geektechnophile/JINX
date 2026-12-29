@@ -1,0 +1,894 @@
+{
+ "generated_by": "scripts/gen_protocol.py",
+ "models": {
+  "Critique": {
+   "additionalProperties": false,
+   "properties": {
+    "point": {
+     "maxLength": 240,
+     "title": "Point",
+     "type": "string"
+    },
+    "severity": {
+     "maximum": 5,
+     "minimum": 1,
+     "title": "Severity",
+     "type": "integer"
+    },
+    "why": {
+     "maxLength": 240,
+     "title": "Why",
+     "type": "string"
+    }
+   },
+   "required": [
+    "point",
+    "why",
+    "severity"
+   ],
+   "title": "Critique",
+   "type": "object"
+  },
+  "CritiqueSet": {
+   "$defs": {
+    "NamedCritique": {
+     "additionalProperties": false,
+     "properties": {
+      "point": {
+       "maxLength": 240,
+       "title": "Point",
+       "type": "string"
+      },
+      "severity": {
+       "maximum": 5,
+       "minimum": 1,
+       "title": "Severity",
+       "type": "integer"
+      },
+      "who": {
+       "enum": [
+        "architect",
+        "skeptic",
+        "lateral"
+       ],
+       "title": "Who",
+       "type": "string"
+      },
+      "why": {
+       "maxLength": 240,
+       "title": "Why",
+       "type": "string"
+      }
+     },
+     "required": [
+      "point",
+      "why",
+      "severity",
+      "who"
+     ],
+     "title": "NamedCritique",
+     "type": "object"
+    }
+   },
+   "additionalProperties": false,
+   "properties": {
+    "critiques": {
+     "items": {
+      "$ref": "#/$defs/NamedCritique"
+     },
+     "maxItems": 3,
+     "minItems": 3,
+     "title": "Critiques",
+     "type": "array"
+    }
+   },
+   "required": [
+    "critiques"
+   ],
+   "title": "CritiqueSet",
+   "type": "object"
+  },
+  "Event": {
+   "additionalProperties": false,
+   "properties": {
+    "id": {
+     "title": "Id",
+     "type": "string"
+    },
+    "payload": {
+     "additionalProperties": true,
+     "default": {},
+     "title": "Payload",
+     "type": "object"
+    },
+    "session_id": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Session Id"
+    },
+    "ts": {
+     "title": "Ts",
+     "type": "string"
+    },
+    "type": {
+     "title": "Type",
+     "type": "string"
+    },
+    "v": {
+     "const": 1,
+     "default": 1,
+     "title": "V",
+     "type": "integer"
+    }
+   },
+   "required": [
+    "id",
+    "ts",
+    "type"
+   ],
+   "title": "Event",
+   "type": "object"
+  },
+  "ExpressionState": {
+   "additionalProperties": false,
+   "properties": {
+    "ears": {
+     "enum": [
+      "idle",
+      "listening",
+      "pulse",
+      "tilt"
+     ],
+     "title": "Ears",
+     "type": "string"
+    },
+    "eyes": {
+     "enum": [
+      "neutral",
+      "narrowed",
+      "wide",
+      "wink",
+      "eye_roll",
+      "squint_asym",
+      "closed"
+     ],
+     "title": "Eyes",
+     "type": "string"
+    },
+    "lips": {
+     "enum": [
+      "rest",
+      "speak",
+      "smile",
+      "smirk",
+      "purse"
+     ],
+     "title": "Lips",
+     "type": "string"
+    },
+    "nose": {
+     "enum": [
+      "neutral",
+      "nod"
+     ],
+     "title": "Nose",
+     "type": "string"
+    }
+   },
+   "required": [
+    "eyes",
+    "ears",
+    "nose",
+    "lips"
+   ],
+   "title": "ExpressionState",
+   "type": "object"
+  },
+  "NamedCritique": {
+   "additionalProperties": false,
+   "properties": {
+    "point": {
+     "maxLength": 240,
+     "title": "Point",
+     "type": "string"
+    },
+    "severity": {
+     "maximum": 5,
+     "minimum": 1,
+     "title": "Severity",
+     "type": "integer"
+    },
+    "who": {
+     "enum": [
+      "architect",
+      "skeptic",
+      "lateral"
+     ],
+     "title": "Who",
+     "type": "string"
+    },
+    "why": {
+     "maxLength": 240,
+     "title": "Why",
+     "type": "string"
+    }
+   },
+   "required": [
+    "point",
+    "why",
+    "severity",
+    "who"
+   ],
+   "title": "NamedCritique",
+   "type": "object"
+  },
+  "PersonaResponse": {
+   "$defs": {
+    "ExpressionState": {
+     "additionalProperties": false,
+     "properties": {
+      "ears": {
+       "enum": [
+        "idle",
+        "listening",
+        "pulse",
+        "tilt"
+       ],
+       "title": "Ears",
+       "type": "string"
+      },
+      "eyes": {
+       "enum": [
+        "neutral",
+        "narrowed",
+        "wide",
+        "wink",
+        "eye_roll",
+        "squint_asym",
+        "closed"
+       ],
+       "title": "Eyes",
+       "type": "string"
+      },
+      "lips": {
+       "enum": [
+        "rest",
+        "speak",
+        "smile",
+        "smirk",
+        "purse"
+       ],
+       "title": "Lips",
+       "type": "string"
+      },
+      "nose": {
+       "enum": [
+        "neutral",
+        "nod"
+       ],
+       "title": "Nose",
+       "type": "string"
+      }
+     },
+     "required": [
+      "eyes",
+      "ears",
+      "nose",
+      "lips"
+     ],
+     "title": "ExpressionState",
+     "type": "object"
+    }
+   },
+   "additionalProperties": false,
+   "properties": {
+    "device_tier": {
+     "enum": [
+      "laptop",
+      "phone",
+      "watch"
+     ],
+     "title": "Device Tier",
+     "type": "string"
+    },
+    "expression_state": {
+     "$ref": "#/$defs/ExpressionState"
+    },
+    "haptic_pattern": {
+     "default": "none",
+     "enum": [
+      "none",
+      "single_pulse",
+      "double_tap",
+      "nudge"
+     ],
+     "title": "Haptic Pattern",
+     "type": "string"
+    },
+    "persona": {
+     "anyOf": [
+      {
+       "enum": [
+        "architect",
+        "skeptic",
+        "lateral",
+        "deadpool"
+       ],
+       "type": "string"
+      },
+      {
+       "const": "jinx",
+       "type": "string"
+      }
+     ],
+     "title": "Persona"
+    },
+    "source_ids": {
+     "default": [],
+     "items": {
+      "type": "string"
+     },
+     "title": "Source Ids",
+     "type": "array"
+    },
+    "text": {
+     "title": "Text",
+     "type": "string"
+    }
+   },
+   "required": [
+    "persona",
+    "device_tier",
+    "text",
+    "expression_state"
+   ],
+   "title": "PersonaResponse",
+   "type": "object"
+  },
+  "ProgressItems": {
+   "$defs": {
+    "ProgressItem": {
+     "additionalProperties": false,
+     "properties": {
+      "confidence": {
+       "maximum": 1,
+       "minimum": 0,
+       "title": "Confidence",
+       "type": "number"
+      },
+      "domain": {
+       "enum": [
+        "personal",
+        "professional"
+       ],
+       "title": "Domain",
+       "type": "string"
+      },
+      "goal_hint": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null,
+       "title": "Goal Hint"
+      },
+      "kind": {
+       "enum": [
+        "win",
+        "blocker",
+        "open_loop",
+        "habit"
+       ],
+       "title": "Kind",
+       "type": "string"
+      },
+      "quote": {
+       "title": "Quote",
+       "type": "string"
+      },
+      "text": {
+       "maxLength": 200,
+       "title": "Text",
+       "type": "string"
+      }
+     },
+     "required": [
+      "kind",
+      "domain",
+      "text",
+      "quote",
+      "confidence"
+     ],
+     "title": "ProgressItem",
+     "type": "object"
+    }
+   },
+   "additionalProperties": false,
+   "properties": {
+    "items": {
+     "items": {
+      "$ref": "#/$defs/ProgressItem"
+     },
+     "maxItems": 6,
+     "title": "Items",
+     "type": "array"
+    }
+   },
+   "required": [
+    "items"
+   ],
+   "title": "ProgressItems",
+   "type": "object"
+  },
+  "Reflection": {
+   "additionalProperties": false,
+   "properties": {
+    "goal_met": {
+     "title": "Goal Met",
+     "type": "boolean"
+    },
+    "lesson": {
+     "anyOf": [
+      {
+       "maxLength": 200,
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Lesson"
+    },
+    "problem": {
+     "anyOf": [
+      {
+       "maxLength": 300,
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Problem"
+    }
+   },
+   "required": [
+    "goal_met"
+   ],
+   "title": "Reflection",
+   "type": "object"
+  },
+  "ThoughtSeed": {
+   "$defs": {
+    "EnergyState": {
+     "additionalProperties": false,
+     "properties": {
+      "fatigue_score": {
+       "maximum": 1,
+       "minimum": 0,
+       "title": "Fatigue Score",
+       "type": "number"
+      },
+      "mood_hint": {
+       "enum": [
+        "neutral",
+        "focused",
+        "scattered",
+        "fatigued"
+       ],
+       "title": "Mood Hint",
+       "type": "string"
+      },
+      "pace_wpm": {
+       "maximum": 400,
+       "minimum": 0,
+       "title": "Pace Wpm",
+       "type": "integer"
+      }
+     },
+     "required": [
+      "pace_wpm",
+      "fatigue_score",
+      "mood_hint"
+     ],
+     "title": "EnergyState",
+     "type": "object"
+    }
+   },
+   "additionalProperties": false,
+   "properties": {
+    "audio_sha256": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Audio Sha256"
+    },
+    "captured_at": {
+     "title": "Captured At",
+     "type": "string"
+    },
+    "domain": {
+     "default": "mixed",
+     "enum": [
+      "personal",
+      "professional",
+      "mixed"
+     ],
+     "title": "Domain",
+     "type": "string"
+    },
+    "energy_state": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/EnergyState"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "id": {
+     "title": "Id",
+     "type": "string"
+    },
+    "last_touched_at": {
+     "title": "Last Touched At",
+     "type": "string"
+    },
+    "linked_principles": {
+     "default": [],
+     "items": {
+      "type": "string"
+     },
+     "title": "Linked Principles",
+     "type": "array"
+    },
+    "source_device": {
+     "enum": [
+      "laptop",
+      "phone",
+      "watch"
+     ],
+     "title": "Source Device",
+     "type": "string"
+    },
+    "status": {
+     "default": "seed",
+     "enum": [
+      "seed",
+      "active",
+      "stalled",
+      "shipped",
+      "archived"
+     ],
+     "title": "Status",
+     "type": "string"
+    },
+    "sync_version": {
+     "default": 1,
+     "title": "Sync Version",
+     "type": "integer"
+    },
+    "thread_id": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Thread Id"
+    },
+    "transcript": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Transcript"
+    }
+   },
+   "required": [
+    "id",
+    "source_device",
+    "captured_at",
+    "last_touched_at"
+   ],
+   "title": "ThoughtSeed",
+   "type": "object"
+  },
+  "ToolChoice": {
+   "additionalProperties": false,
+   "properties": {
+    "expected": {
+     "maxLength": 200,
+     "title": "Expected",
+     "type": "string"
+    },
+    "reason": {
+     "maxLength": 300,
+     "title": "Reason",
+     "type": "string"
+    },
+    "tool": {
+     "title": "Tool",
+     "type": "string"
+    }
+   },
+   "required": [
+    "reason",
+    "tool",
+    "expected"
+   ],
+   "title": "ToolChoice",
+   "type": "object"
+  },
+  "Transcript": {
+   "$defs": {
+    "EnergyState": {
+     "additionalProperties": false,
+     "properties": {
+      "fatigue_score": {
+       "maximum": 1,
+       "minimum": 0,
+       "title": "Fatigue Score",
+       "type": "number"
+      },
+      "mood_hint": {
+       "enum": [
+        "neutral",
+        "focused",
+        "scattered",
+        "fatigued"
+       ],
+       "title": "Mood Hint",
+       "type": "string"
+      },
+      "pace_wpm": {
+       "maximum": 400,
+       "minimum": 0,
+       "title": "Pace Wpm",
+       "type": "integer"
+      }
+     },
+     "required": [
+      "pace_wpm",
+      "fatigue_score",
+      "mood_hint"
+     ],
+     "title": "EnergyState",
+     "type": "object"
+    }
+   },
+   "additionalProperties": false,
+   "description": "One finished utterance, and the energy the user spoke it with (section 11.2).",
+   "properties": {
+    "duration_ms": {
+     "minimum": 0,
+     "title": "Duration Ms",
+     "type": "integer"
+    },
+    "energy": {
+     "$ref": "#/$defs/EnergyState"
+    },
+    "text": {
+     "title": "Text",
+     "type": "string"
+    }
+   },
+   "required": [
+    "text",
+    "energy",
+    "duration_ms"
+   ],
+   "title": "Transcript",
+   "type": "object"
+  },
+  "TtsChunk": {
+   "$defs": {
+    "LipMove": {
+     "additionalProperties": false,
+     "description": "One mouth shape, timed against the audio clock (section 11.4).",
+     "properties": {
+      "at_ms": {
+       "minimum": 0,
+       "title": "At Ms",
+       "type": "integer"
+      },
+      "dur_ms": {
+       "exclusiveMinimum": 0,
+       "title": "Dur Ms",
+       "type": "integer"
+      },
+      "shape": {
+       "enum": [
+        "closed",
+        "teeth",
+        "tongue",
+        "wide",
+        "open",
+        "round",
+        "relaxed",
+        "rest"
+       ],
+       "title": "Shape",
+       "type": "string"
+      }
+     },
+     "required": [
+      "shape",
+      "at_ms",
+      "dur_ms"
+     ],
+     "title": "LipMove",
+     "type": "object"
+    }
+   },
+   "additionalProperties": false,
+   "description": "One spoken piece: the sound, and the lips that go with it.",
+   "properties": {
+    "audio": {
+     "title": "Audio",
+     "type": "string"
+    },
+    "audio_ms": {
+     "minimum": 0,
+     "title": "Audio Ms",
+     "type": "integer"
+    },
+    "has_timings": {
+     "default": false,
+     "title": "Has Timings",
+     "type": "boolean"
+    },
+    "lips": {
+     "default": [],
+     "items": {
+      "$ref": "#/$defs/LipMove"
+     },
+     "title": "Lips",
+     "type": "array"
+    },
+    "loudness": {
+     "default": [],
+     "items": {
+      "type": "number"
+     },
+     "title": "Loudness",
+     "type": "array"
+    },
+    "sample_rate": {
+     "default": 16000,
+     "title": "Sample Rate",
+     "type": "integer"
+    }
+   },
+   "required": [
+    "audio",
+    "audio_ms"
+   ],
+   "title": "TtsChunk",
+   "type": "object"
+  }
+ },
+ "source": "services/jinx_contract",
+ "vocabulary": {
+  "CONVERSATIONS": [
+   "idle",
+   "listening",
+   "thinking",
+   "speaking"
+  ],
+  "EMOTIONS": [
+   "neutral",
+   "happy",
+   "sad",
+   "excited",
+   "angry",
+   "confused",
+   "laughing"
+  ],
+  "GESTURES": [
+   "wave",
+   "openPalms",
+   "handOnHip",
+   "offerRight",
+   "offerLeft",
+   "handOnHeart",
+   "shrug",
+   "countThree",
+   "beatBoth",
+   "beatRight",
+   "pointViewer",
+   "raiseFinger",
+   "coverMouth",
+   "celebrate",
+   "fists",
+   "chop",
+   "explain",
+   "pointUp",
+   "pointRight",
+   "disagree",
+   "agree",
+   "bigSize",
+   "weigh",
+   "stopPalm",
+   "pinch",
+   "chinTouch",
+   "bow",
+   "stretch",
+   "cupEar",
+   "crossArms"
+  ],
+  "PERSONAS": [
+   "jinx",
+   "architect",
+   "skeptic",
+   "lateral",
+   "deadpool"
+  ],
+  "POSTURES": [
+   "standing",
+   "sitting",
+   "sleeping",
+   "walking",
+   "leaning",
+   "bending",
+   "turning"
+  ],
+  "VISEMES": [
+   "sil",
+   "MBP",
+   "FV",
+   "TH",
+   "DD",
+   "SS",
+   "SH",
+   "KK",
+   "RR",
+   "EE",
+   "EH",
+   "AA",
+   "OH",
+   "UU"
+  ],
+  "VOICES": [
+   "en_male_michael",
+   "en_in_warm",
+   "en_in_bright",
+   "en_in_calm",
+   "hi_warm",
+   "hi_bright",
+   "hi_calm",
+   "te_warm",
+   "te_bright",
+   "te_calm"
+  ]
+ }
+}

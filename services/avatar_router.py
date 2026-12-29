@@ -42,7 +42,7 @@ PORT = int(os.environ.get("AVATAR_PORT", "8765"))
 BRAIN = os.environ.get("BRAIN_URL", "http://brain:8000")
 VOICE = os.environ.get("VOICE_URL", "http://voice:8000")
 
-EMOTIONS = ("neutral", "happy", "sad", "excited", "angry", "confused", "laughing")
+from jinx_contract.vocabulary import EMOTIONS, VISEMES   # one source, generated into protocol.ts
 MOOD_EMOTION = {"calm": "neutral", "idle": "neutral", "speaking": "neutral", "thinking": "confused",
                 "walking": "neutral", "listening": "neutral", "excited": "excited", "happy": "happy",
                 "joy": "laughing", "laughing": "laughing", "angry": "angry", "furious": "angry",

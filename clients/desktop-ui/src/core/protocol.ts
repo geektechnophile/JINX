@@ -1,20 +1,12 @@
-/** Avatar event contract v1. The real backend and the hardcoded one both speak exactly this. */
-export const PROTOCOL_VERSION = 1;
-export const EMOTIONS = ['neutral', 'happy', 'sad', 'excited', 'angry', 'confused', 'laughing'] as const;
-export const POSTURES = ['standing', 'sitting', 'sleeping', 'walking', 'leaning', 'bending', 'turning'] as const;
-export const GESTURES = ['wave', 'openPalms', 'handOnHip', 'offerRight', 'offerLeft', 'handOnHeart', 'shrug', 'countThree', 'beatBoth', 'beatRight', 'pointViewer', 'raiseFinger', 'coverMouth', 'celebrate', 'fists', 'chop', 'explain', 'pointUp', 'pointRight', 'disagree', 'agree', 'bigSize', 'weigh', 'stopPalm', 'pinch', 'chinTouch', 'bow', 'stretch', 'cupEar', 'crossArms'] as const;
-export const VISEMES = ['sil', 'MBP', 'FV', 'TH', 'DD', 'SS', 'SH', 'KK', 'RR', 'EE', 'EH', 'AA', 'OH', 'UU'] as const;
-export const PERSONAS = ['jinx', 'architect', 'skeptic', 'lateral', 'deadpool'] as const;
-/** Voice catalog ids — keep in sync with CATALOG in services/voice/voices.py. */
-export const VOICES = ['en_male_michael', 'en_in_warm', 'en_in_bright', 'en_in_calm',
-  'hi_warm', 'hi_bright', 'hi_calm', 'te_warm', 'te_bright', 'te_calm'] as const;
-export type Emotion = typeof EMOTIONS[number];
-export type Posture = typeof POSTURES[number];
-export type Gesture = typeof GESTURES[number];
-export type Viseme = typeof VISEMES[number];
-export type Persona = typeof PERSONAS[number];
-export type Voice = typeof VOICES[number];
-export type Conversation = 'idle' | 'listening' | 'thinking' | 'speaking';
+/** Avatar event contract v1. The real backend and the hardcoded one both speak exactly this.
+ *
+ *  The vocabulary below is generated from services/jinx_contract/vocabulary.py by
+ *  scripts/gen_protocol.py — a new gesture or voice id is a Python edit, not a second one here.
+ *  `python scripts/gen_protocol.py --check` runs in the suite, so drift is a failing test.
+ */
+export * from './vocabulary.generated';
+import { EMOTIONS, GESTURES, POSTURES, PROTOCOL_VERSION, VISEMES } from './vocabulary.generated';
+import type { Conversation, Emotion, Gesture, Persona, Posture, Voice, Viseme } from './vocabulary.generated';
 
 export interface SpeechSegment {
   replyId: string; index: number; text: string;
