@@ -26,7 +26,7 @@ Status legend: `[x]` done and pushed, `[~]` partly done (the row says what is le
 | B1 | `OLLAMA_KV_CACHE_TYPE=q8_0`, `OLLAMA_FLASH_ATTENTION=1` | −0.6 GB at 8k context, −1.2 GB at 16k | S | `[x]` |
 | B2 | One `num_ctx` per model, checked (`common/modules.py`) | a model is never reloaded because two roles disagree about its context | S | `[~]` guard landed; further ctx cuts wait for B5 (the boardroom shares the day model) |
 | B3 | `night` uses the day weights; the 20B becomes the opt-in `heavy` role and leaves `models.lock` | removes a 12.5 GB model that cannot fit; no eviction twice a night | S | `[x]` |
-| B4 | Residency broker (`jinx-vram`): roles, fits-or-smaller, release after idle, never evict priority 0 | one config for 8 GB and 12 GB machines; the GPU goes back to games | M | `[ ]` |
+| B4 | Residency broker (`jinx-vram`): roles, fits-or-smaller, release after idle, never evict priority 0 | one config for 8 GB and 12 GB machines; the GPU goes back to games | M | `[x]` `jinx_vram.Broker` decides from `residency:` in the config: loaded / fits / fits-or-smaller / needs-eviction, with `never_evict` (day) untouchable and a role that is only half on the card falling to the smaller weights. The brain's queue asks it instead of guessing, unloads what it names, and a quiet-card task releases the cast weights after `release_after_idle_minutes`. The broker never loads or unloads by itself, so it is tested without a GPU |
 | B5 | Boardroom 4 calls → 1 structured + 1 synthesis | −60% prefill, −40–50% latency on decision turns | M | `[x]` one checked `CritiqueSet` call for the three critics (2 calls per boardroom turn instead of 4); the three-call path stays as the fallback when the model will not answer in that shape |
 | B6 | Structure calls (routing, tools, progress, mood) on `small` | the big model is reserved for prose | S | `[x]` progress notes and the watch re-write run on `structure_role: small`; a role whose weights are missing falls back to day instead of failing the turn |
 | B7 | Streaming voice path: stream from the brain, cut sentences, overlap TTS | first audio roughly 2.4 s → 0.9 s; cancel becomes instant | L | `[x]` |
@@ -76,10 +76,10 @@ The rule that keeps D honest: a package in `packages/` may not import from `serv
 | 4 | A6, A7, A8, C6, C7, D1–D6 | protects everything above from regressing |
 
 Progress: wave 0 and wave 1 complete except A4/A5 (providers and Protocols). From wave 2, B1–B3,
-B5, B6, B7, B8, B9, B10, B12, B14 and B15 are in; B4, B11 and B13 remain. From wave 3, C2, C3, C4
+B5, B6, B7, B8, B9, B10, B12, B14 and B15 are in; B11 and B13 remain. From wave 3, C2, C3, C4
 Wave 3 is complete: C1–C8 are in. Wave 4 is untouched apart from A6 being re-scoped (see its row).
 
-Every landed change is proven by a test in the suite: 210 pass, 9 fail for reasons of this
+Every landed change is proven by a test in the suite: 231 pass, 9 fail for reasons of this
 sandbox (no espeak-ng, two `MemoryError` cases) exactly as before the refactor started.
 
 B7 keeps the wire protocol at v1: the brain grew an *internal* route (`/internal/v1/llm/stream`),

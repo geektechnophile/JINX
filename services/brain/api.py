@@ -33,6 +33,7 @@ import jinx_contract as c
 from jinx_runtime.config import config
 from jinx_runtime.breaker import Breaker
 import jinx_runtime.modules as c_modules
+import jinx_vram as c_vram
 from jinx_runtime.errors import Fault, fault_from
 from jinx_runtime.app import make_app
 from jinx_runtime.util import now, tokens
@@ -123,7 +124,8 @@ def create_app(ollama_url=None, memory_url=None):
     ollama = Ollama(url) if provider == "ollama" else _fake_llm()
     memory = httpx.AsyncClient(base_url=memory_url or os.environ.get("MEMORY_URL", "http://memory:8000"), timeout=30,
                                trust_env=False)
-    queue = LLMQueue(ollama, cfg["models"], cfg["agent"]["breaker"])
+    broker = c_vram.Broker(cfg["models"], cfg.get("residency"), loaded=ollama.loaded)
+    queue = LLMQueue(ollama, cfg["models"], cfg["agent"]["breaker"], broker=broker)
     running, broker, energy_hold = set(), Broker(), {}
     host_report = {"last": None, "last_message_at": None}
     agent = httpx.AsyncClient(base_url=os.environ.get("AGENT_URL", "http://agent:8000"), timeout=3)
@@ -193,12 +195,28 @@ def create_app(ollama_url=None, memory_url=None):
                 await queue.run(Call([], seconds=300))
             except Fault as e:
                 log.warning("model: not loaded yet. %s", e.message)
+        async def release_idle():                  # the card goes back after a quiet while
+            minutes = (cfg.get("residency") or {}).get("release_after_idle_minutes")
+            if not minutes:
+                return
+            while True:
+                await asyncio.sleep(max(30.0, float(minutes) * 60 / 4))
+                try:
+                    idle = await broker.release_idle(queue.last_used, running={queue.running_model}
+                                                     if queue.running_model else set())
+                    for name in idle:
+                        await ollama.chat({"model": name, "messages": [], "keep_alive": 0})
+                        log.info("residency: %s was idle, the card is free again", name)
+                except Exception as e:             # noqa: BLE001 - a quiet job must never stop the server
+                    log.warning("residency: could not release the card (%s)", type(e).__name__)
+
         loading = asyncio.create_task(warm_up())
+        relaxing = asyncio.create_task(release_idle())
         show("locked", "jinx")
         yield
-        for task in (loading, *running):
+        for task in (loading, relaxing, *running):
             task.cancel()
-        await asyncio.gather(loading, *running, return_exceptions=True)
+        await asyncio.gather(loading, relaxing, *running, return_exceptions=True)
         await ollama.http.aclose()
         await memory.aclose()
 

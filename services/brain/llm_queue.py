@@ -44,8 +44,11 @@ class _Ticket:
 
 
 class LLMQueue:
-    def __init__(self, ollama, models, breaker):
+    def __init__(self, ollama, models, breaker, broker=None):
         self.ollama, self.models = ollama, models
+        # The residency broker (jinx_vram) decides which weights answer when the card is tight. Without
+        # one the queue keeps its own simpler rule below, which is what every test here exercises.
+        self.broker, self.last_used, self.running_model = broker, {}, ""
         self.waiting, self.count, self.running = [], itertools.count(), None
         self.breaker = Breaker(breaker["failures"], breaker["window_seconds"], breaker["open_seconds"],
                                what="the language model")
@@ -110,6 +113,8 @@ class LLMQueue:
 
     async def _ready(self, role):
         """The model for this call, loaded. A role whose weights are missing falls back to day."""
+        if self.broker is not None:
+            return await self._ready_with_broker(role)
         """Returns the model for this call, loaded. If the day model is not fully on the GPU, the small one is faster."""
         loaded = {m["name"] for m in await self.ollama.loaded()}
         model, small = self.models[role], self.models["small"]
@@ -127,6 +132,32 @@ class LLMQueue:
                 log.warning("model: %s is not fully on the GPU, using %s", model["name"], small["name"])
                 return await self._switch_to(small)
         return model
+
+    async def _ready_with_broker(self, role):
+        """Ask the broker which weights fit, unload what it says to, and load them."""
+        import time
+        running = {self.running_model} if getattr(self, "running_model", "") else set()
+        choice = await self.broker.plan(role, running=running)
+        if choice.evict:
+            for name in choice.evict:
+                log.warning("residency: unloading %s to make room for %s", name, choice.model)
+                await self.ollama.chat({"model": name, "messages": [], "keep_alive": 0})
+        if choice.degraded:
+            log.warning("residency: %s", choice.describe())
+        spec = next((m for m in self.models.values() if m["name"] == choice.model),
+                    {**self.models[role], "name": choice.model})
+        loaded = {m["name"] for m in await self.ollama.loaded()}
+        if loaded != {spec["name"]}:
+            try:
+                await self._switch_to(spec)
+            except ModelFault:
+                if role == "day" and spec["name"] == self.models["day"]["name"]:
+                    raise
+                log.warning("model: %s is not installed, answering as day", spec["name"])
+                spec = await self._switch_to(self.models["day"])
+        self.last_used[spec["name"]] = time.time()
+        self.running_model = spec["name"]
+        return spec
 
     async def _switch_to(self, model):
         await self.ollama.unload_all()              # never two models on 8 GB

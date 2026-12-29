@@ -21,6 +21,16 @@ models:
   stt:      {name: "small.en", compute_type: int8, device: cpu, threads: 6}
   tts:      {engine: kokoro-onnx, voice: "am_michael", device: cpu}
 
+residency:                            # how the one card is shared (jinx_vram)
+  vram_mb: 8192                       # what the card has; 12288 turns the 20B into a normal role
+  estimates_mb:                       # what each set of weights needs, with room for its context
+    "qwen3.5-text:9b": 6300
+    "qwen3.5-text:4b": 2900
+    "gpt-oss:20b": 13000
+  resolve: fits-or-smaller            # the only mode: it fits, or the smallest model that does
+  release_after_idle_minutes: 10      # the card goes back to whatever else wants it
+  never_evict: [day]                  # the weights the user is talking to
+
 chat:
   fast_prompt_tokens: 2600          # retune after measuring prompt speed in Sprint 1
   deep_prompt_tokens: 6800
