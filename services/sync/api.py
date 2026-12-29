@@ -218,7 +218,7 @@ def create_app():
             briefings = client.get(f"{MEMORY}/internal/v1/briefings").json()
             drafts = client.get(f"{MEMORY}/internal/v1/drafts").json()
         except httpx.HTTPError as exc:
-            body = getattr(getattr(exc, "response", None), "json", lambda: {})()
+            body = getattr(getattr(exc, "response", None), "json", dict)()
             code = (body.get("error", {}) or {}).get("code", "E_LOCKED") if isinstance(body, dict) else "E_LOCKED"
             return _err(code, "the memory is not answering; keep the cache", 423 if code == "E_LOCKED" else 502, retry=True)
         week = now_iso()[:10]

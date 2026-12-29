@@ -17,8 +17,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "services"))
 
-from jinx_contract import vocabulary                                  # noqa: E402
-from jinx_contract import (Critique, CritiqueSet, ExpressionState, Event,   # noqa: E402
+from jinx_contract import vocabulary
+from jinx_contract import (Critique, CritiqueSet, ExpressionState, Event,
                            NamedCritique, PersonaResponse, ProgressItems, Reflection,
                            ThoughtSeed, ToolChoice, Transcript, TtsChunk)
 

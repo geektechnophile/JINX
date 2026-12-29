@@ -78,7 +78,7 @@ class FakeQdrant:
                             "next_page_offset": ids[start + len(page)] if start + len(page) < len(ids) else None})
         if rest == "points/query":
             scored = [{"id": p["id"], "version": 1, "payload": p["payload"],
-                       "score": sum(a * b for a, b in zip(p["vector"], body["query"]))} for p in points.values()]
+                       "score": sum(a * b for a, b in zip(p["vector"], body["query"], strict=False))} for p in points.values()]
             scored = sorted((s for s in scored if s["score"] >= body["score_threshold"]), key=lambda s: -s["score"])
             return self.ok({"points": scored[:body["limit"]]})
         return JSONResponse({"status": {"error": "unknown path"}}, 404)

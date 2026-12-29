@@ -30,7 +30,7 @@ class ContextCache:
 
     def __init__(self, limit: int = 64):
         self.limit = int(limit)
-        self._items: "OrderedDict[tuple, tuple]" = OrderedDict()      # (session, version) -> (value, used)
+        self._items: OrderedDict[tuple, tuple] = OrderedDict()      # (session, version) -> (value, used)
         self.computed = 0
         self.reused = 0
 

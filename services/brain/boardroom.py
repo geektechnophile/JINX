@@ -4,7 +4,7 @@ The three critics never reach the user. Each one returns a checked Critique (con
 the synthesis sees them all and answers in JINX's own voice. Everything runs on the one
 queue, at the user's priority, because the user is waiting.
 """
-import functools, json
+import functools
 from pathlib import Path
 
 import yaml

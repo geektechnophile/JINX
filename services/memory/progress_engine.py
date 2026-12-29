@@ -8,7 +8,7 @@ the LLM, and the Idea-to-Action Scoreboard reads the same tables.
 import json
 import math
 import re
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timedelta, UTC
 
 from jinx_runtime.errors import Fault
 from jinx_runtime.util import now, uuid7
@@ -48,7 +48,7 @@ def match_goal(db, cfg, embed, item):
     needle = f"{item.get('goal_hint') or ''} {item['text']}".strip()
     vectors = embed([needle] + [f"{g['title']} {g['area'] or ''}" for g in goals])
     best, best_score = None, cfg["progress"]["goal_match_similarity"]
-    for goal, vector in zip(goals, vectors[1:]):
+    for goal, vector in zip(goals, vectors[1:], strict=False):
         score = cosine(vectors[0], vector)
         if score >= best_score:
             best, best_score = goal["id"], score
@@ -56,7 +56,7 @@ def match_goal(db, cfg, embed, item):
 
 
 def cosine(a, b):
-    dot = sum(x * y for x, y in zip(a, b))
+    dot = sum(x * y for x, y in zip(a, b, strict=False))
     na = math.sqrt(sum(x * x for x in a)) or 1.0
     nb = math.sqrt(sum(y * y for y in b)) or 1.0
     return dot / (na * nb)
@@ -87,7 +87,7 @@ def _set_status(db, seed_id, status):
 
 def sweep_stalled(db, days=14):
     """`active` but nothing happened for N days becomes `stalled` (section 10.4)."""
-    cutoff = (datetime.now(timezone.utc) - timedelta(days=days)).strftime("%Y-%m-%dT%H:%M:%S.000Z")
+    cutoff = (datetime.now(UTC) - timedelta(days=days)).strftime("%Y-%m-%dT%H:%M:%S.000Z")
     for row in db.execute("SELECT id FROM thought_seeds WHERE status = 'active' AND deleted_at IS NULL "
                           "AND last_touched_at < ?", (cutoff,)).fetchall():
         _set_status(db, row["id"], "stalled")
@@ -101,7 +101,7 @@ def clock():
     in the month it was written and fails for everyone after, which is how two of them spent a year
     red. The rules ask here; the tests say what day it is.
     """
-    return datetime.now(timezone.utc)
+    return datetime.now(UTC)
 
 
 def find_conflicts(db, cfg):
@@ -176,7 +176,7 @@ def _since(days):
 # ---------- the Idea-to-Action Scoreboard ----------
 def scoreboard(db, cfg):
     sweep_stalled(db, cfg["progress"]["seed_stalled_days"])
-    pipeline = {status: 0 for status in ("seed", "active", "stalled", "shipped", "archived")}
+    pipeline = dict.fromkeys(("seed", "active", "stalled", "shipped", "archived"), 0)
     for row in db.execute("SELECT status, COUNT(*) AS n FROM thought_seeds WHERE deleted_at IS NULL "
                           "GROUP BY status").fetchall():
         pipeline[row["status"]] = row["n"]

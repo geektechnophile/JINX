@@ -11,7 +11,6 @@ from pathlib import Path
 import pytest
 
 from agent import contradiction
-from agent.jobs import Agent
 from agent.store import Events, Llama, Store
 
 SET = json.loads((Path(__file__).parent / "sets" / "contradictions.json").read_text())

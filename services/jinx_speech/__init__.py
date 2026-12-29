@@ -61,7 +61,7 @@ class AudioClips:
     def __init__(self, limit: int = 12, max_bytes: int = 24 * 1024 * 1024, ttl: float = 300.0):
         self.limit, self.max_bytes, self.ttl = limit, max_bytes, ttl
         self.bytes = 0
-        self._items: "OrderedDict[str, list]" = OrderedDict()   # id -> [added, wav, replyId, index]
+        self._items: OrderedDict[str, list] = OrderedDict()   # id -> [added, wav, replyId, index]
 
     def put(self, aid: str, wav: bytes, now: float | None = None) -> None:
         now = time.time() if now is None else now
@@ -126,7 +126,7 @@ class SpeechCache:
 
     def __init__(self, limit: int = 32):
         self.limit = limit
-        self._items: "OrderedDict[str, tuple]" = OrderedDict()      # key -> (wav, duration, visemes)
+        self._items: OrderedDict[str, tuple] = OrderedDict()      # key -> (wav, duration, visemes)
 
     def get(self, key: str):
         if (item := self._items.get(key)) is None:

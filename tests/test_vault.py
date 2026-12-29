@@ -10,7 +10,7 @@ from cryptography.hazmat.primitives.ciphers.modes import CBC
 from jinx_runtime.errors import Fault
 from sync.merge import HybridClock
 from memory import store
-from memory.vault import (Vault, audit, audit_is_intact, derive, device_for, from_recovery_code, open_db, problems,
+from memory.vault import (audit, audit_is_intact, derive, device_for, from_recovery_code, open_db, problems,
                           to_recovery_code)
 
 

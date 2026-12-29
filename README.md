@@ -86,7 +86,8 @@ the measured numbers on real hardware are listed as open in the design document 
 | **see what the stack is made of** | `scripts/jinx modules` — every module's provides/needs from its `module.yaml`, plus the contradictions that would stop it starting |
 | **start / stop / watch logs** | `docker compose up -d` · `stop` · `down` · `logs -f <service>` · `ps` |
 | **prove nothing gets out** | `scripts/verify_airgap.sh` (every JINX line `SEALED`) |
-| **run the tests** | `scripts/test.sh` — 240+ tests, offline, no GPU needed; the recorded-prompt gate and the fake providers run there too |
+| **run the tests** | `python -m pytest tests -q` (287 passed, 6 skipped) or `scripts/test.sh` — offline, no GPU needed; the recorded-prompt gate and the fake providers run there too |
+| **check the code** | `ruff check services scripts tests` · `mypy` — the same two commands CI runs |
 | **update to a newer commit** | [runbook §4](docs/RUN-AND-UPDATE.md#4-update-to-a-newer-commit): fetch → merge → `./scripts/setup_idempotent.sh` → `up -d` |
 | **know the memory is intact** | `scripts/jinx verify` — database integrity, record counts, whether the search index still agrees with them, and the agent's journal (which actions ran, and any that cannot be undone or never finished) |
 | **back up or restore** | `scripts/jinx backup` · `scripts/restore.sh` · `scripts/restore.sh --replace <file>` |
@@ -111,6 +112,70 @@ docker compose down             # stop; data/ and the model volumes stay
 Ports that are open: `127.0.0.1:8400` (desktop app API, refuses web pages by design), `:8444` (phone
 sync over TLS), `:8765` (avatar UI WebSocket). Everything else is internal to the sealed network.
 
+## Configuration
+
+Two files, and both are checked before a service listens. A typo is a sentence at startup with exit
+code 1 — not a service that answers on the wrong port.
+
+**`.env`** (made by `scripts/setup_idempotent.sh`, documented in [`.env.example`](.env.example),
+read by Docker Compose only):
+
+| Variable | What it is |
+|---|---|
+| `QDRANT_KEY` | the index's API key, 32 random hex bytes (`openssl rand -hex 32`). The one secret here |
+| `JINX_USER` | the `uid:gid` that owns `./data`; containers run as this user, never root |
+| `TZ` | timezone for journals, backups and log lines |
+| `OLLAMA_VOLUME`, `QDRANT_VOLUME` | where the weights and the index live, so they can be moved to another disk |
+| `HOST_MODELS` | a folder setup can import GGUF files from; never read at runtime |
+| `SECOND_BACKUP_DIR` | optional second copy of `data/backups` on another drive |
+| `SOAK_TURNS`, `SOAK_RSS_LIMIT_MB` | what `scripts/soak.sh` should run |
+
+The services also read `BRAIN_URL`, `MEMORY_URL`, `VOICE_URL`, `AGENT_URL`, `OLLAMA_URL`,
+`QDRANT_URL`, `JINX_CONFIG`, `JINX_METRICS`, `MODELS_DIR`, `DATA_DIR`, `HEALTH_PORT`, `HEALTH_DEPS`,
+`AVATAR_HOST`, `AVATAR_PORT`, `VOICE_FAKE` — all listed with their defaults in `.env.example` and
+all typed in [`services/jinx_runtime/settings.py`](services/jinx_runtime/settings.py). A URL must be
+http(s) with a host and no credentials in it; a path must be absolute; a port must be a port. Qdrant's
+key is marked `repr=False`, so it cannot appear in a log line or a traceback.
+
+**`config/jinx.yaml`** is the same kind of thing for the knobs that are not secrets: models, prompts,
+search weights, agent budgets, the dream window, nudge caps, energy, voice timings, retention, and
+`modules:` (which provider answers each port) / `residency:` (one card, several roles). Its shape is
+checked too ([`services/jinx_runtime/config.py`](services/jinx_runtime/config.py)); unknown keys are
+allowed, so a new limit can be tried in the file before the code that reads it exists.
+
+## Logs, health and errors
+
+- **One JSON line per request**: `{"ts","level","service","msg","request_id","method","path","status","ms"}`.
+  The query string is deliberately dropped — search words live there. `X-Request-ID` is honoured when
+  a caller sends one, so one request across five containers is one grep.
+- **Secrets never reach a log.** The formatter redacts Bearer tokens, `token|key|secret|password|recovery_code`
+  fields and 64-hex runs, including inside a traceback. The traceback goes to the log; the client gets
+  a sentence and the `request_id` that finds the log line.
+- **`/healthz` is what Docker restarts on** and ignores the neighbours, so a restarting dependency
+  cannot flap the whole stack. **`/readyz` answers 200, or 503 with the list of dependencies that did
+  not answer** — read it before sending work.
+- **Errors are RFC 9457 problem documents** (`application/problem+json`) with `type`, `title`,
+  `status`, `detail`, `instance` and `request_id` — and the original `{"error": {code, message, retry}}`
+  object kept inside, so the desktop app, the phone and `scripts/jinx` keep working unchanged.
+- **Every outbound call has a named timeout** (probe / fast / normal / slow / stream, each split into
+  connect/read/write/pool) and only idempotent calls are retried, with jitter. See
+  [`services/jinx_runtime/http.py`](services/jinx_runtime/http.py).
+
+## The checks
+
+```bash
+python -m pytest tests -q                       # 287 passed, 6 skipped (no GPU, no model weights needed)
+ruff check services scripts tests               # lint: E,F,W,B,UP,C4,SIM,RET,PIE,TID,RUF
+mypy                                            # types: jinx_runtime + the four standalone packages
+python scripts/gen_protocol.py --check          # the client's vocabulary and contract are current
+python scripts/build_packages.py --check        # six packages, no leaks between them
+scripts/test.sh                                 # the same suite, in the image, with no network
+```
+
+[`.github/workflows/ci.yml`](.github/workflows/ci.yml) runs exactly those (plus a real image build and
+an import smoke test) on every push, and one `all checks` job that a branch-protection rule can
+require.
+
 ## Where things live
 
 | Path | What is in it |
@@ -124,9 +189,12 @@ sync over TLS), `:8765` (avatar UI WebSocket). Everything else is internal to th
 | `services/jinx_contract/` | The shared event and data contracts (pydantic, one home), the ports (`ports.py`) and the wire vocabulary (`vocabulary.py`). |
 | `tests/` | The automated tests and their fakes (Ollama, Qdrant, embeddings, both voice models). |
 | `data/` | Your encrypted state, made by setup. Never in Git. |
+| `docs/AUDIT.md` | The audit this branch came from: every gap, its severity, what was fixed and what was deliberately not. |
+| `.github/workflows/ci.yml` | lint, types, tests, generated-file drift and the image build — the merge gate. |
 
 ## Read next
 
 1. [`docs/RUN-AND-UPDATE.md`](docs/RUN-AND-UPDATE.md) — deploy, run, the avatar UI, updating, rollback, troubleshooting.
-2. [`docs/JINX-HLD-and-5-Sprint-Plan.md`](docs/JINX-HLD-and-5-Sprint-Plan.md) — the design and why each decision was made.
-3. [`clients/desktop-ui/README.md`](clients/desktop-ui/README.md) — screens, addresses, the character build tools, known limits.
+2. [`docs/AUDIT.md`](docs/AUDIT.md) — the gap analysis behind the hardening: what was wrong, what changed, what was accepted on purpose.
+3. [`docs/JINX-HLD-and-5-Sprint-Plan.md`](docs/JINX-HLD-and-5-Sprint-Plan.md) — the design and why each decision was made.
+4. [`clients/desktop-ui/README.md`](clients/desktop-ui/README.md) — screens, addresses, the character build tools, known limits.

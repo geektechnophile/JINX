@@ -11,7 +11,8 @@ from __future__ import annotations
 
 import logging
 from dataclasses import dataclass, field
-from typing import Any, Awaitable, Callable, Sequence
+from typing import Any
+from collections.abc import Awaitable, Callable, Sequence
 
 log = logging.getLogger("jinx")
 
@@ -56,7 +57,7 @@ class Ladder:
         for name, rung in self.rungs:
             try:
                 value = await rung(*args, **kwargs)
-            except Exception as e:                       # noqa: BLE001 - the next rung is the point
+            except Exception as e:
                 fell.append(name)
                 self.errors.append((name, e))
                 log.warning("%s: rung %s failed (%s), trying the next one", self.port, name, type(e).__name__)

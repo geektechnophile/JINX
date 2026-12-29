@@ -75,8 +75,8 @@ class CachedEmbedder:
         missing = list(dict.fromkeys(key for key in keys if key not in self._items))
         fresh = {}
         if missing:
-            by_key = dict(zip(keys, texts))
-            fresh = dict(zip(missing, self.inner([by_key[key] for key in missing])))
+            by_key = dict(zip(keys, texts, strict=False))
+            fresh = dict(zip(missing, self.inner([by_key[key] for key in missing]), strict=False))
             self._items.update(fresh)
             while len(self._items) > self.limit:
                 self._items.pop(next(iter(self._items)))
@@ -176,7 +176,7 @@ class Index:
                 vectors = self.embed([w[1] for w in new.values()])
                 self._call("PUT", f"/collections/{name}/points?wait=true", points=[
                     {"id": p, "vector": v, "payload": {"id": record_id, "chunk": w[0]}}
-                    for (p, w), v in zip(new.items(), vectors)])
+                    for (p, w), v in zip(new.items(), vectors, strict=False)])
             with self.vault.tx() as db:
                 db.execute("DELETE FROM vector_points WHERE entity = ? AND entity_id = ?", (entity, record_id))
                 db.executemany("INSERT INTO vector_points VALUES (?,?,?,?,?,?,?)", [
@@ -217,9 +217,9 @@ class Index:
         if not self.vault.unlocked:
             self.checked_at = None
             return
-        if self.checked_at is None or time.monotonic() - self.checked_at > CHECK_EVERY:
-            if found := self.check_all():
-                log.info("index: %d records need new vectors", found)
+        stale = self.checked_at is None or time.monotonic() - self.checked_at > CHECK_EVERY
+        if stale and (found := self.check_all()):
+            log.info("index: %d records need new vectors", found)
         while self.dirty and not self.stopping:
             item = self.dirty.pop()
             try:
@@ -244,13 +244,13 @@ class Index:
 def point_counts(index):
     """{collection: points in Qdrant}. Used by scripts/jinx verify to compare with the database."""
     counts = {}
-    for entity, name in COLLECTION.items():
+    for name in COLLECTION.values():
         try:
             counts[name] = index._call("POST", f"/collections/{name}/points/scroll",
                                        limit=1, with_payload=False, with_vector=False).get("count")
             if counts[name] is None:                      # some versions answer only the page
                 counts[name] = len(index._call("POST", f"/collections/{name}/points/scroll",
                                                limit=10_000, with_payload=False, with_vector=False)["points"])
-        except Exception:                                 # noqa: BLE001 - a missing collection is a finding
+        except Exception:
             counts[name] = None
     return counts

@@ -17,22 +17,24 @@ Brain to backend: POST /internal/v1/avatar/event (mood/persona/intensity) -> emo
 Run: python services/avatar_router.py           (or in the JINX compose stack)
 """
 import asyncio
-import base64
 import contextlib
 import hashlib
-from collections import OrderedDict
 import json
-import os
 import re
-import struct
 import time
 import uuid
 
 import httpx
 
+# EMOTIONS and VISEMES are one source, generated into protocol.ts. SHAPE_VISEME, lips_to_visemes
+# and wav_bytes are re-exported from jinx_speech on purpose: this module is the avatar backend's
+# surface, and the tests (and anything embedding it) reach them through it.
+from jinx_contract.vocabulary import EMOTIONS, VISEMES
 from jinx_runtime import http as c_http
+from jinx_runtime import settings
 import jinx_ladder
-from jinx_speech import AudioClips, SpeechCache, SHAPE_VISEME, lips_to_visemes, parse_speech_chunk, wav_bytes
+from jinx_speech import (AudioClips, SHAPE_VISEME, SpeechCache, lips_to_visemes,
+                         parse_speech_chunk, wav_bytes)
 from pydantic import BaseModel, Field
 from starlette.applications import Starlette
 from starlette.requests import Request
@@ -40,12 +42,13 @@ from starlette.responses import JSONResponse, Response
 from starlette.routing import Route, WebSocketRoute
 from starlette.websockets import WebSocket, WebSocketDisconnect
 
-HOST = os.environ.get("AVATAR_HOST", "0.0.0.0")
-PORT = int(os.environ.get("AVATAR_PORT", "8765"))
-BRAIN = os.environ.get("BRAIN_URL", "http://brain:8000")
-VOICE = os.environ.get("VOICE_URL", "http://voice:8000")
+# The addresses and the port come from the typed schema, so a typo is a sentence at startup rather
+# than a router that answers on the wrong port. PORT is still read by the audio URLs below.
+FOUND = settings.settings()
+PORT = FOUND.avatar_port
+BRAIN = FOUND.brain_url
+VOICE = FOUND.voice_url
 
-from jinx_contract.vocabulary import EMOTIONS, VISEMES   # one source, generated into protocol.ts
 MOOD_EMOTION = {"calm": "neutral", "idle": "neutral", "speaking": "neutral", "thinking": "confused",
                 "walking": "neutral", "listening": "neutral", "excited": "excited", "happy": "happy",
                 "joy": "laughing", "laughing": "laughing", "angry": "angry", "furious": "angry",
@@ -239,7 +242,7 @@ class Router:
                         said = True
                         yield rest
                     return
-            except Exception:                     # noqa: BLE001 - the plain call below is the fallback
+            except Exception:
                 if said:                          # half an answer already spoken: do not start over
                     return
         for part in sentences(await self.llm_reply(text, persona, history)):
@@ -372,7 +375,7 @@ async def warm():
     for line in FILLERS:
         try:
             await router.speak(line, base="")
-        except Exception:                             # noqa: BLE001 - the voice service may still be starting
+        except Exception:
             return
 
 
@@ -405,13 +408,13 @@ async def avatar_ws(ws: WebSocket):
                     s.voice = router.use_voice(m["voice"])
                 await s.send("session", {"conversation": "idle", "posture": "standing",
                                          "emotion": "neutral", "brain": "local"})
-                asyncio.create_task(router.greet(s))
+                in_background(router.greet(s))
             elif kind == "userText":
                 # no transcript echo: the UI already shows what the user typed (voice gets one)
                 text = str(m.get("text", ""))[:2000]
                 if text.strip():
                     s.cancelled.clear()                     # Stop ends the old turn, never the new one
-                    asyncio.create_task(router.answer(s, text))
+                    in_background(router.answer(s, text))
             elif kind == "persona":
                 router.use_persona(str(m.get("persona", "")))
             elif kind == "voice":
@@ -424,11 +427,11 @@ async def avatar_ws(ws: WebSocket):
                 if b64:
                     s.cancelled.clear()
                     await s.send("conversation", {"state": "thinking"})
-                    asyncio.create_task(router.hear(s, b64))
+                    in_background(router.hear(s, b64))
                 else:
                     await s.send("conversation", {"state": "idle"})
             elif kind == "cancel":
-                s.cancelled |= {p for p in re.findall(r"r[0-9a-f]{8}", json.dumps(m))}
+                s.cancelled |= set(re.findall(r"r[0-9a-f]{8}", json.dumps(m)))
                 s.cancelled.add("__all__")
             elif kind == "playback":
                 if m.get("phase") == "finished":          # played: the wav is not needed any more
@@ -458,6 +461,8 @@ async def get_state(_: Request):
                          "phrases": len(router.speech)})
 
 
+background = set()          # the tasks nobody awaits, kept so the garbage collector cannot cancel them
+
 # Who may fetch a clip. The router listens on loopback only, behind Caddy, and the pages that play
 # a clip are the desktop app and the phone on the LAN. A wildcard would let any web page a person
 # has open read the sound, and the sound is the household's voice.
@@ -483,6 +488,19 @@ async def get_audio(request: Request):
 async def healthz(_: Request):
     """The container healthcheck (jinx_runtime.health, with HEALTH_PORT=8765): the router is listening."""
     return JSONResponse({"ok": True, "sessions": len(router.sessions), "clips": len(router.audio)})
+
+
+def in_background(coro):
+    """Starts a coroutine without waiting for it, and keeps a reference to its task.
+
+    A task nobody holds can be garbage collected before it finishes, which here would mean a
+    greeting, an answer or a transcription silently disappearing. The set is the reference; the
+    callback is what keeps it from growing.
+    """
+    task = asyncio.create_task(coro)
+    background.add(task)
+    task.add_done_callback(background.discard)
+    return task
 
 
 app = Starlette(lifespan=lifespan, routes=[

@@ -10,10 +10,10 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT), str(ROOT / "services")]
 
-import pytest                                                        # noqa: E402
+import pytest
 
-from fakes import FakeSTT, FakeTTS                                   # noqa: E402
-from voice import voices                                             # noqa: E402
+from fakes import FakeSTT, FakeTTS
+from voice import voices
 
 UI_IDS = ["en_male_michael", "en_in_warm", "en_in_bright", "en_in_calm",
           "hi_warm", "hi_bright", "hi_calm", "te_warm", "te_bright", "te_calm"]

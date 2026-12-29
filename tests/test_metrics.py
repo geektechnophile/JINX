@@ -6,8 +6,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT), str(ROOT / "services")]
 
-from jinx_runtime import metrics                                           # noqa: E402
-from conftest import wait_for                                        # noqa: E402
+from jinx_runtime import metrics
+from conftest import wait_for
 
 
 def test_a_turn_is_one_line_and_tail_reads_it_back(tmp_path):

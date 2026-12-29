@@ -12,9 +12,9 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "services"))
 
-from jinx_contract import vocabulary                                       # noqa: E402
-from jinx_contract import CritiqueSet, ExpressionState, Event, ProgressItems, ToolChoice  # noqa: E402
-from voice.voices import CATALOG                                          # noqa: E402
+from jinx_contract import vocabulary
+from jinx_contract import CritiqueSet, ExpressionState, Event, ProgressItems, ToolChoice
+from voice.voices import CATALOG
 
 GEN = ROOT / "scripts/gen_protocol.py"
 VOCAB_FILE = ROOT / "clients/desktop-ui/src/core/vocabulary.generated.ts"

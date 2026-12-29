@@ -11,9 +11,9 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT), str(ROOT / "services")]
 
-import pytest                                                      # noqa: E402
+import pytest
 
-from voice import espeak_nocopy                                     # noqa: E402
+from voice import espeak_nocopy
 
 # espeak-ng is a system library (apt: espeak-ng, plus the espeakng-loader wheel). A machine
 # without it cannot phonemize at all, so these tests skip there instead of failing: the failure

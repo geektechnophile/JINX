@@ -7,10 +7,10 @@ import pytest
 ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT), str(ROOT / "services")]
 
-from jinx_runtime import modules                                             # noqa: E402
-from jinx_runtime import modules as c_modules                                 # noqa: E402
-from jinx_runtime.config import config                                        # noqa: E402
-from jinx_runtime.errors import Fault                                         # noqa: E402
+from jinx_runtime import modules
+from jinx_runtime import modules as c_modules
+from jinx_runtime.config import config
+from jinx_runtime.errors import Fault
 
 
 def test_every_service_says_what_it_is_and_what_it_needs():

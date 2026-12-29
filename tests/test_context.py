@@ -1,10 +1,7 @@
 """B11: a session's standing context is compiled once per write version, and never goes stale."""
-import asyncio
 
-import pytest
 
-from conftest import wait_for
-from memory.context import ContextCache, write_version
+from memory.context import ContextCache
 
 
 def test_the_cache_reuses_a_version_and_recompiles_after_a_write():

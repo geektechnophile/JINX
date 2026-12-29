@@ -6,7 +6,7 @@ carry their own undo (section 8.3), and anything the agent may not do alone live
 """
 import json
 import uuid
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timedelta, UTC
 
 
 def _id():
@@ -15,7 +15,7 @@ def _id():
 
 def iso(days=0, hours=0):
     """A UTC stamp like every other row in the database."""
-    return (datetime.now(timezone.utc) + timedelta(days=days, hours=hours)).strftime("%Y-%m-%dT%H:%M:%S.000Z")
+    return (datetime.now(UTC) + timedelta(days=days, hours=hours)).strftime("%Y-%m-%dT%H:%M:%S.000Z")
 
 
 # ---------- jobs (section 8.2) ----------

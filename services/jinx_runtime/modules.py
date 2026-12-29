@@ -117,7 +117,8 @@ def manifests(folder=None) -> tuple:
 def check(modules=None) -> list:
     """The problems that would make the stack wrong. Empty means it adds up."""
     found = list(manifests() if modules is None else modules)
-    problems, provided, names = [], {}, set()
+    problems, names = [], set()
+    provided: dict = {}
     for module in found:
         if module.name in names:
             problems.append(f"{module.name}: two modules with this name ({module.path})")
@@ -141,7 +142,7 @@ def config_checks(cfg) -> list:
     """Facts about config/jinx.yaml that cost time or memory when they are wrong."""
     problems = binding_problems(cfg)
     models = (cfg or {}).get("models") or {}
-    seen = {}
+    seen: dict = {}
     for role, spec in models.items():
         if not isinstance(spec, dict) or "num_ctx" not in spec:
             continue                                 # embed, stt and tts have their own keys

@@ -74,6 +74,7 @@ def retry(call, attempts=3, base=0.15, cap=2.0):
             if attempt == attempts - 1:
                 raise
             time.sleep(delay(attempt, base, cap))
+    return call()                       # unreachable: the loop raises on the last attempt
 
 
 async def retry_async(call, attempts=3, base=0.15, cap=2.0):
@@ -85,3 +86,4 @@ async def retry_async(call, attempts=3, base=0.15, cap=2.0):
             if attempt == attempts - 1:
                 raise
             await asyncio.sleep(delay(attempt, base, cap))
+    return await call()                 # unreachable: the loop raises on the last attempt

@@ -12,20 +12,6 @@ from brain import boardroom
 from brain.expressions import MoodStripper, face
 
 
-def _avatar_push(persona, mood, state_name):
-    """Tell the avatar router what the face just did (fire and forget, section 12b)."""
-    import threading
-
-    def go():
-        try:
-            import httpx
-            httpx.post(os.environ.get("AVATAR_EVENT_URL", "http://avatar:8765/internal/v1/avatar/event"),
-                       json={"mood": state_name, "persona": persona, "intensity": 0.6},
-                       timeout=0.8)
-        except Exception:
-            pass                                    # the avatar resting is never worth a chat error
-
-    threading.Thread(target=go, daemon=True).start()
 from brain.llm_queue import Call, LLMQueue
 from brain.ollama import Ollama
 from brain.router import build_prompt, budgets, cut, first_sentence, route, tool_format
@@ -39,6 +25,30 @@ from jinx_runtime.app import make_app
 from jinx_runtime.util import now, tokens
 
 log = logging.getLogger("jinx")
+
+
+def _avatar_push(persona, mood, state_name):
+    """Tell the avatar router what the face just did (fire and forget, section 12b).
+
+    It runs in a thread of its own with the "probe" timeout: the face resting is never worth a
+    second of the user's answer, and a router that is not up is not an error worth a log line.
+    """
+    import threading
+
+    from jinx_runtime import http as c_http
+
+    def go():
+        try:
+            with c_http.client("", "probe") as client:
+                client.post(os.environ.get("AVATAR_EVENT_URL", "http://avatar:8765/internal/v1/avatar/event"),
+                            json={"mood": state_name, "persona": persona, "intensity": 0.6})
+        except Exception:
+            log.debug("avatar resting: no emotion pushed")
+
+    threading.Thread(target=go, daemon=True).start()
+
+
+
 REPLIES = {r.__name__: r for r in (c.Critique, c.ToolChoice, c.Reflection, c.ProgressItems, c.SeedCard, c.LinkVerdict,
                                    c.QuestionPack, c.ContradictionVerdict)}
 Personas = Literal["jinx", "architect", "skeptic", "lateral", "deadpool", "boardroom"]
@@ -207,7 +217,7 @@ def create_app(ollama_url=None, memory_url=None):
                     for name in idle:
                         await ollama.chat({"model": name, "messages": [], "keep_alive": 0})
                         log.info("residency: %s was idle, the card is free again", name)
-                except Exception as e:             # noqa: BLE001 - a quiet job must never stop the server
+                except Exception as e:
                     log.warning("residency: could not release the card (%s)", type(e).__name__)
 
         loading = asyncio.create_task(warm_up())
@@ -332,12 +342,14 @@ def create_app(ollama_url=None, memory_url=None):
                         "search_ms": round((searched - started) * 1000), "first_word_ms": round((first_word[0] - started) * 1000),
                         "memory_complete": context["complete"], "model": result.model, "lane": plan.lane,
                         "persona": plan.persona, "device": plan.device, **stats}
-                asyncio.create_task(report(turn))
+                reported = asyncio.create_task(report(turn))     # kept: an unreferenced task can be cancelled
+                running.add(reported)
+                reported.add_done_callback(running.discard)
                 lines.put_nowait({"type": "end", "response": response.model_dump(), "style": style, "stats": {
                     **turn}})
             except Fault as e:
                 lines.put_nowait(e.event())
-            except Exception as e:
+            except Exception:
                 log.exception("brain crashed")
                 lines.put_nowait(Fault("E_INTERNAL", "The brain hit an unexpected error.").event())
             finally:                               # also after a stop: what was already said stays in the conversation
@@ -394,7 +406,7 @@ def create_app(ollama_url=None, memory_url=None):
                                           format=boardroom.format_for(c.CritiqueSet)))
             found = c.CritiqueSet.model_validate_json(merged.text).critiques
             return [(n.who, {"point": n.point, "why": n.why, "severity": n.severity}) for n in found]
-        except Exception as e:                        # noqa: BLE001 - any failure means "ask one by one"
+        except Exception as e:
             log.warning("boardroom: one call did not work (%s), asking the critics one by one", type(e).__name__)
         done = []
         for name in boardroom.PERSONAS:
@@ -491,7 +503,7 @@ def create_app(ollama_url=None, memory_url=None):
                                    "answer_tokens": answer.answer_tokens, "finished": answer.finished})
             except Fault as e:
                 pieces.put_nowait({"error": e.body()["error"]})
-            except Exception:                       # noqa: BLE001 - the caller must always get an end
+            except Exception:
                 pieces.put_nowait({"error": {"code": "E_INTERNAL", "message": "The model stopped.",
                                              "retry": True}})
 

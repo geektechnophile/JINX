@@ -10,7 +10,6 @@ import asyncio
 import os
 import time
 
-import pytest
 
 import avatar_router as ar
 

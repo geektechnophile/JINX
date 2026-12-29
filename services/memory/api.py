@@ -1,6 +1,6 @@
 """The memory service: the only one that opens the database."""
 import contextlib, os, threading
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timedelta, UTC
 from typing import Annotated, Literal
 
 from fastapi import Depends, Header, Response
@@ -12,7 +12,6 @@ from jinx_runtime.config import config
 from jinx_contract import Device, Domain, EnergyState, M
 from jinx_runtime.errors import Fault
 from jinx_runtime.app import make_app
-from jinx_runtime.util import tokens
 from memory import backup, context as c_context, progress_engine, store
 from memory import index as c_index
 import memory.agent_store as agent_store
@@ -619,7 +618,7 @@ def create_app(data="/data", models="/models", qdrant_url=None, embed=None):
                 out = []
                 with vault.tx() as db:
                     for entity in entities:
-                        for record_id, chunk, score in index.search(vector, entity, limit, body.get("min", 0.0)):
+                        for record_id, _chunk, score in index.search(vector, entity, limit, body.get("min", 0.0)):
                             full = store.live_text(db, entity, record_id)
                             if not full:
                                 continue
@@ -685,7 +684,7 @@ def create_app(data="/data", models="/models", qdrant_url=None, embed=None):
     @app.get("/internal/v1/progress/all")
     def internal_progress(days: int = 14):
         with vault.tx() as db:
-            cutoff = (datetime.now(timezone.utc) - timedelta(days=days)).strftime("%Y-%m-%dT%H:%M:%S.000Z")
+            cutoff = (datetime.now(UTC) - timedelta(days=days)).strftime("%Y-%m-%dT%H:%M:%S.000Z")
             return [dict(r) for r in db.execute(
                 "SELECT * FROM progress_events WHERE created_at >= ? ORDER BY created_at DESC LIMIT 200",
                 (cutoff,))]
@@ -712,7 +711,9 @@ def create_app(data="/data", models="/models", qdrant_url=None, embed=None):
                 row = db.execute("SELECT * FROM thought_seeds WHERE id = ?", (args["id"],)).fetchone()
                 if not row:
                     raise Fault("E_NOT_FOUND", "There is no such idea.")
-                before = {k: row[k] for k in args["changes"] if k in row.keys()}
+                # row.keys(), not `k in row`: sqlite3.Row iterates its *values*, so `in` asks whether
+                # the value equals the column name. That silently emptied every undo snapshot.
+                before = {k: row[k] for k in args["changes"] if k in row.keys()}   # noqa: SIM118
                 store.edit_idea(db, vault.clock, device, args["id"], args["changes"])
                 return {"id": args["id"],
                         "undo": {"op": "seed_edit", "args": {"id": args["id"], "changes": before}}}

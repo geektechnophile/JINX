@@ -8,9 +8,9 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT), str(ROOT / "services")]
 
-from starlette.websockets import WebSocketDisconnect             # noqa: E402
+from starlette.websockets import WebSocketDisconnect
 
-import avatar_router as ar                                     # noqa: E402
+import avatar_router as ar
 
 
 class FakeWS:

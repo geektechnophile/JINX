@@ -1,6 +1,6 @@
 """Small helpers used by several services."""
 import math, os, re, time, uuid
-from datetime import datetime, timezone
+from datetime import datetime, UTC
 
 
 def uuid7():
@@ -12,7 +12,7 @@ def uuid7():
 
 def now():
     """UTC as sortable text, for example 2026-12-22T06:30:00.123Z."""
-    return datetime.now(timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z")
+    return datetime.now(UTC).isoformat(timespec="milliseconds").replace("+00:00", "Z")
 
 
 PIECE = re.compile(r"[A-Za-z]+|\d|[^\sA-Za-z\d]")

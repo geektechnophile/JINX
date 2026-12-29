@@ -9,7 +9,7 @@ Nothing here reads a sensor, opens a socket, or imports a service: give it a hea
 """
 from __future__ import annotations
 
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 # The defaults the product ships with (config/jinx.yaml, host_guard). A caller may pass its own.
 LIMITS = {
@@ -41,7 +41,7 @@ def safe_to_work(heartbeat, now=None, limits=None) -> bool:
     beat = _when(heartbeat.get("at"))
     if beat is None:
         return False
-    now = now or datetime.now(timezone.utc)
+    now = now or datetime.now(UTC)
     if now - beat > timedelta(seconds=float(rules["beat_within_seconds"])):
         return False
     if rules["require_ac"] and not heartbeat.get("on_ac"):
@@ -52,9 +52,7 @@ def safe_to_work(heartbeat, now=None, limits=None) -> bool:
     if gpu is not None and heartbeat.get("_cooling") and gpu >= float(rules["stop_gpu_temp_c"]):
         return False
     used = heartbeat.get("gpu_used_mb")
-    if used is not None and used > float(rules["gpu_busy_mb"]):
-        return False
-    return True
+    return not (used is not None and used > float(rules["gpu_busy_mb"]))
 
 
 def why_not(heartbeat, now=None, limits=None) -> str:
@@ -65,7 +63,7 @@ def why_not(heartbeat, now=None, limits=None) -> str:
     beat = _when(heartbeat.get("at"))
     if beat is None:
         return "the machine report has no readable time"
-    now = now or datetime.now(timezone.utc)
+    now = now or datetime.now(UTC)
     if now - beat > timedelta(seconds=float(rules["beat_within_seconds"])):
         return f"the last machine report is {(now - beat).total_seconds():.0f} s old"
     if rules["require_ac"] and not heartbeat.get("on_ac"):

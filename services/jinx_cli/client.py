@@ -96,7 +96,7 @@ class Client:
 
     def chat(self):
         with contextlib.suppress(ImportError):
-            import readline                      # noqa: F401  arrow keys and history for input()
+            import readline
         print("Type a message, or /help. Ctrl+C stops an answer.")
         while True:
             try:
@@ -105,7 +105,7 @@ class Client:
                 return print()
             try:
                 if text in ("/quit", "/exit"):
-                    return
+                    return None
                 if text.startswith("/"):
                     self.do(*text[1:].split(maxsplit=1))
                 elif text:

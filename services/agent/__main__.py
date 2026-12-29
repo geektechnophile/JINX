@@ -1,4 +1,3 @@
-from agent.api import create_app
 from jinx_runtime.app import run
 
 

@@ -10,7 +10,6 @@ import subprocess
 import sys
 from pathlib import Path
 
-import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
 STAGE = ROOT / "dist" / "packages"
@@ -47,7 +46,8 @@ def test_the_staged_packages_import_without_services_on_the_path():
     assert run().returncode == 0
     standalone = ["jinx_guard", "jinx_ladder", "jinx_speech", "jinx_vram"]
     path = ":".join(str(STAGE / dist) for dist in EXPECTED)
-    script = "import importlib\nfor name in %r:\n    importlib.import_module(name)\nprint('ok')\n" % standalone
+    script = ("import importlib\nfor name in " + repr(standalone) +
+              ":\n    importlib.import_module(name)\nprint('ok')\n")
     env = {"PYTHONPATH": path, "PATH": "/usr/bin:/bin", "PYTHONDONTWRITEBYTECODE": "1"}
     r = subprocess.run([sys.executable, "-c", script], capture_output=True, text=True,
                        cwd=str(STAGE.parent), env=env)

@@ -8,7 +8,7 @@ from agent import jobs as jobs_mod
 from agent.graph import Runner
 from agent.jobs import Agent
 from agent.store import Events, Llama, Store
-from agent.tools import TOOLS, run_tool
+from agent.tools import run_tool
 
 
 @pytest.fixture
@@ -143,7 +143,7 @@ def test_triggers_queue_one_job_per_key(agency):
     agency["stack"].mem("POST", "ideas", {"text": "One seed that needs a concept note."})
     agency["agent"].host_report({"at": jobs_mod.iso(), "on_ac": True, "idle_seconds": 0})
     first = agency["agent"].tick()
-    second = agency["agent"].tick()
+    agency["agent"].tick()
     assert any(j["kind"] == "enrich_seed" for j in first)
     keys = [j["idem_key"] for j in agency["store"].jobs()]
     assert len(keys) == len(set(keys))                  # the same trigger never queues twice

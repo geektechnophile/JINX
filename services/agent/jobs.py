@@ -6,12 +6,11 @@ last message. The pause switch is a file: it survives restarts until it is turne
 """
 import json
 import os
-import time
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timedelta, UTC
 
 import jinx_guard as guard
 from jinx_runtime import http as c_http
-from agent.graph import BUDGETS, Runner
+from agent.graph import Runner
 
 RETRY_1, RETRY_2 = 30, 300                        # seconds (section 8.4)
 HOST_GUARD_WAIT = 15 * 60
@@ -19,7 +18,7 @@ NIGHT = (1, 6)
 
 
 def _now():
-    return datetime.now(timezone.utc)
+    return datetime.now(UTC)
 
 
 def iso(dt=None, hours=0):
@@ -131,7 +130,8 @@ class Agent:
         hour = now.hour
         from agent.dream_cycle import already_ran
         dream_key = f"dream:{today}"
-        if NIGHT[0] <= hour < NIGHT[1] and h.get("on_ac") and idle >= 15 * 60:
+        # Night on the charger, or a long idle during the day: two reasons, one job.
+        if NIGHT[0] <= hour < NIGHT[1] and h.get("on_ac") and idle >= 15 * 60:      # noqa: SIM114
             queued.append(self._queue("dream_cycle", dream_key, {"day": today}, "dream_total", depth=1))
         elif h.get("on_ac") and idle >= 60 * 60 and not already_ran(self.data_dir):
             queued.append(self._queue("dream_cycle", dream_key, {"day": today}, "dream_total", depth=1))
@@ -190,7 +190,6 @@ class Agent:
 
     def _speak(self, text):
         """Time the whisper against the real voice service (section 8.6 stage 7)."""
-        import httpx
         base = os.environ.get("VOICE_URL", "http://voice:8000")
         with c_http.client("", "slow") as client:
             r = client.post(f"{base}/internal/v1/speak", json={"text": text})
@@ -212,7 +211,7 @@ class Agent:
                 continue
             undo = call["undo"]
             try:
-                if "undo_apply" in undo and undo["undo_apply"]:
+                if undo.get("undo_apply"):
                     self.store.apply(undo["undo_apply"]["op"], **undo["undo_apply"]["args"])
                 elif "undo_edge" in undo:
                     self.store.edge_delete(undo["undo_edge"])

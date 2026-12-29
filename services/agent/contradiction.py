@@ -5,7 +5,6 @@ pair, code keeps only "contradicts" at 0.70 with both quotes real, JINX answers 
 date and the owner's exact words, and the owner chooses. The same pair is never raised
 twice unless the principle changes — the UNIQUE constraint in `contradictions` is the rule.
 """
-import json
 
 KEEP_CLOSEST = 8
 MIN_SIMILARITY = 0.45

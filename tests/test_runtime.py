@@ -7,10 +7,10 @@ import pytest
 ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT), str(ROOT / "services")]
 
-from jinx_runtime import diskguard                                    # noqa: E402
-from jinx_runtime.app import make_app                                 # noqa: E402
-from jinx_runtime.breaker import Breaker                              # noqa: E402
-from jinx_runtime.errors import Fault                                 # noqa: E402
+from jinx_runtime import diskguard
+from jinx_runtime.app import make_app
+from jinx_runtime.breaker import Breaker
+from jinx_runtime.errors import Fault
 
 
 # ---------- the disk guard ----------

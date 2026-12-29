@@ -1,6 +1,6 @@
 """Hybrid search: by meaning (Qdrant) and by words (SQLite), joined into one ranked list."""
 import re
-from datetime import datetime, timezone
+from datetime import datetime, UTC
 
 import httpx
 
@@ -105,7 +105,7 @@ class Search:
                 d = db.execute(DETAILS[entity], (record_id,)).fetchone()
                 if record_id in skip or piece.strip().lower() == text.strip().lower():
                     continue
-                days = max(0, (datetime.now(timezone.utc) - datetime.fromisoformat(d["at"])).total_seconds() / 86400)
+                days = max(0, (datetime.now(UTC) - datetime.fromisoformat(d["at"])).total_seconds() / 86400)
                 score *= 1 + s["recent_boost"] * 0.5 ** (days / s["recent_half_life_days"])
                 if domain and d["domain"] == domain:
                     score *= 1 + s["same_domain_boost"]

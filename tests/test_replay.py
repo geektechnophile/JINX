@@ -7,7 +7,7 @@ If it changes by accident, this test fails and says which lane grew.
 import json
 import os
 import sys
-from datetime import datetime, timezone
+from datetime import datetime, UTC
 from pathlib import Path
 
 import pytest
@@ -16,12 +16,12 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT / "services")]
 os.environ.setdefault("JINX_CONFIG", str(ROOT / "config/jinx.yaml"))
 
-import jinx_testkit as kit                                        # noqa: E402
-from brain.router import build_prompt, route                      # noqa: E402
-from jinx_runtime.config import config                            # noqa: E402
+import jinx_testkit as kit
+from brain.router import build_prompt, route
+from jinx_runtime.config import config
 
 FIXTURE = Path(__file__).with_name("fixtures") / "prompts.json"
-NOW = datetime(2026, 12, 29, 9, 30, tzinfo=timezone.utc)
+NOW = datetime(2026, 12, 29, 9, 30, tzinfo=UTC)
 
 CONTEXT = {"principles": [{"id": "p1", "kind": "principle", "at": "2026-12-01T10:00:00Z",
                            "text": "Keep it simple and show the month first"}],

@@ -1,7 +1,6 @@
 """The memory API, the Qdrant index and hybrid search, against a fake Qdrant and fake embeddings."""
-import time
 
-import httpx, pytest
+import httpx
 
 from conftest import wait_for
 from memory.search import content_words
@@ -209,7 +208,6 @@ def test_the_search_route_says_which_rung_answered(stack):
 
 def test_the_memory_runs_on_the_fake_embedder(tmp_path, qdrant, monkeypatch):
     """A4: `modules.embedder: fake` gives real search with no model file — the demo path."""
-    import os
     from memory.api import create_app
     from jinx_runtime.config import config
     cfg = dict(config())

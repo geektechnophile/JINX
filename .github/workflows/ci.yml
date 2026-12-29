@@ -1,0 +1,90 @@
+# The gate: nothing merges unless the linter, the type checker, the suite, the generated files and
+# the image all pass. Everything runs on a stock runner: no GPU, no model weights, no Qdrant.
+name: ci
+
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:                       # a second push to the same branch cancels the first run
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  PIP_DISABLE_PIP_VERSION_CHECK: "1"
+  PYTHONUNBUFFERED: "1"
+
+jobs:
+  lint:
+    name: ruff
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.11" }
+      - run: pip install ruff==0.17.8
+      - run: ruff check services scripts tests
+      # Formatting is not gated: this codebase writes prose in comments, and a formatter that
+      # reflows those is a diff nobody asked for. `ruff check` above is the contract.
+
+  types:
+    name: mypy
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.11" }
+      - run: pip install mypy==2.5.0 pydantic httpx pyyaml fastapi
+      - run: mypy                     # jinx_runtime and the four standalone packages, per pyproject.toml
+
+  test:
+    name: pytest
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.11", cache: pip, cache-dependency-path: "services/requirements*.txt" }
+      # espeak-ng is a system library the voice service phonemizes with; the suite skips those
+      # tests when it is absent, and runs them here.
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends espeak-ng
+      # Exactly the two commands the Dockerfile runs, so this job tests what the image ships.
+      - name: the runtime packages, exactly as the image installs them
+        run: >-
+          pip install --no-cache-dir --no-deps --require-hashes --only-binary :all:
+          -r services/requirements.txt
+      - name: pytest and its own dependencies
+        run: >-
+          pip install --no-cache-dir --no-deps --require-hashes --only-binary :all:
+          -r services/requirements-test.txt
+      - run: python -m pytest tests -p no:cacheprovider
+
+  generated:
+    name: generated files are current
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.11" }
+      - run: pip install pydantic pyyaml numpy
+      - run: python scripts/gen_protocol.py --check     # the client's vocabulary and contract
+      - run: python scripts/build_packages.py --check   # the six packages, and no leaks between them
+
+  image:
+    name: image builds
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      # The base is pinned by digest, so this pulls exactly the bytes the laptops use. The build
+      # also runs the secret scan and compileall, so a leaked key fails here, not on a laptop.
+      - run: docker build --target app -t jinx/app:ci services
+      - run: docker run --rm --read-only --tmpfs /tmp jinx/app:ci python -c "import jinx_runtime.app, memory.api, brain.api"
+
+  # One job a branch protection rule can require: it fails if anything above failed.
+  gate:
+    name: all checks
+    needs: [lint, types, test, generated, image]
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "lint, types, tests, generated files and the image are green"

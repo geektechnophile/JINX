@@ -3,12 +3,10 @@
 Order (design document, section 9.2): a persona you named, the watch, tired or scattered,
 going in circles -> Deadpool, a decision or design question -> Boardroom, otherwise plain JINX.
 """
-import functools, re
+import re
 from dataclasses import dataclass
 from datetime import datetime
-from pathlib import Path
 
-import yaml
 
 from brain.boardroom import PERSONAS, TEMPERATURE, prompt as persona_prompt, style_yaml, synthesis_critiques
 from jinx_contract import ToolChoice, flat_schema
@@ -19,7 +17,7 @@ PLAIN = "Reply in plain spoken sentences. No headings unless the user asks for a
 SHARE = {"principles": 200, "memory": 850, "recent": 750}      # fast lane (section 9.3)
 SHARE_B = {"principles": 500, "memory": 2500, "recent": 2200}  # Boardroom lane, with 500 left for the critiques
 SPEAKER = {"idea": "the user's idea", "you": "the user said", "jinx": "you answered"}
-NAMES = {p: re.compile(rf"\b(architect|the architect|skeptic|the skeptic|lateral|the lateral thinker|deadpool)\b",
+NAMES = {p: re.compile(r"\b(architect|the architect|skeptic|the skeptic|lateral|the lateral thinker|deadpool)\b",
                        re.I) for p in PERSONAS + ("deadpool",)}
 
 # Glass-Wall: the only actions a model may ever choose (section 8.5). Each one reads or writes JINX's own memory.

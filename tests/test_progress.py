@@ -1,6 +1,6 @@
 """Sprint 3: the progress engine — quotes, goals, scoreboard, conflicts (section 10.4)."""
 import json
-from datetime import datetime, timezone
+from datetime import datetime, UTC
 
 import pytest
 
@@ -26,8 +26,8 @@ def today(monkeypatch):
     Without this the file passes in the month it was written and fails for everyone afterwards —
     which is what two of these tests did for a year.
     """
-    monkeypatch.setattr(progress_engine, "clock", lambda: datetime(2026, 12, 18, 12, 0, tzinfo=timezone.utc))
-    return datetime(2026, 12, 18, tzinfo=timezone.utc)
+    monkeypatch.setattr(progress_engine, "clock", lambda: datetime(2026, 12, 18, 12, 0, tzinfo=UTC))
+    return datetime(2026, 12, 18, tzinfo=UTC)
 
 
 def test_a_quoted_win_is_logged_and_an_unquotable_one_is_dropped(stack):
@@ -74,7 +74,7 @@ def test_ideas_move_from_seed_to_active_to_shipped_and_then_stall(stack):
 def test_the_three_conflict_rules_are_plain_code(stack):
     work = stack.mem("POST", "goals", {"title": "Ship the invoice app", "domain": "professional",
                                        "target_date": "2027-01-04"}).json()["id"]
-    sleep = stack.mem("POST", "goals", {"title": "Sleep better", "domain": "personal"}).json()["id"]
+    stack.mem("POST", "goals", {"title": "Sleep better", "domain": "personal"})
     stack.mem("POST", "goals", {"title": "Family trip", "domain": "personal", "target_date": "2027-01-06"})
     stack.mem("POST", "goals", {"title": "Piano practice", "domain": "personal", "target_date": "2027-01-07"})
     with stack.memory_app.state.vault.tx() as db:

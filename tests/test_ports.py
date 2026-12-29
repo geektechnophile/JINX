@@ -18,15 +18,15 @@ import pytest
 ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT), str(ROOT / "services")]
 
-import avatar_router as ar                                                    # noqa: E402
-import jinx_testkit.providers as fakes                                        # noqa: E402
-from agent.tools import TOOLS                                                 # noqa: E402
-from jinx_contract import ports                                               # noqa: E402
-from jinx_contract.vocabulary import VISEMES                                  # noqa: E402
-from jinx_runtime import modules                                              # noqa: E402
-from memory.index import Embedder as RealEmbedder                             # noqa: E402
-from voice.stt import WhisperSTT                                              # noqa: E402
-from voice.tts import KokoroTTS                                               # noqa: E402
+import avatar_router as ar
+import jinx_testkit.providers as fakes
+from agent.tools import TOOLS
+from jinx_contract import ports
+from jinx_contract.vocabulary import VISEMES
+from jinx_runtime import modules
+from memory.index import Embedder as RealEmbedder
+from voice.stt import WhisperSTT
+from voice.tts import KokoroTTS
 
 # port in config -> the Protocol that describes it. The llm port is a whole service (it answers on
 # its own route), so it is not a Protocol: its shape is the brain's contract, tested in test_brain.
@@ -60,7 +60,7 @@ def test_the_real_transcribers_fill_the_transcriber_port():
 
 
 def test_both_embedders_fill_the_embedder_port():
-    assert callable(getattr(RealEmbedder, "__call__", None))
+    assert callable(RealEmbedder)
     assert isinstance(fakes.FakeEmbedder(8), ports.Embedder)
 
 

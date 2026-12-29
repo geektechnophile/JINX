@@ -5,9 +5,9 @@ Run as:  python server.py ollama   or   python server.py qdrant
 import os, sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from fakes import FakeOllama, FakeQdrant  # noqa: E402
+from fakes import FakeOllama, FakeQdrant
 
-import uvicorn  # noqa: E402
+import uvicorn
 
 if sys.argv[1] == "ollama":
     app, port = FakeOllama(smart=True).app, 11434

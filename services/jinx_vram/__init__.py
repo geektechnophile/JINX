@@ -17,7 +17,7 @@ it can be tested without a GPU, and the caller keeps the authority (and the erro
 from __future__ import annotations
 
 import logging
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 
 log = logging.getLogger("jinx")
 
@@ -152,7 +152,6 @@ class Broker:
         now = time.time() if now is None else now
         limit = float(minutes) * 60
         loaded = [m["name"] for m in (await self.loaded() if self.loaded else [])]
-        out = [name for name in loaded
-               if name not in self.protected() and name not in running
-               and now - float(seen.get(name, now)) >= limit]
-        return out
+        return [name for name in loaded
+                if name not in self.protected() and name not in running
+                and now - float(seen.get(name, now)) >= limit]

@@ -55,7 +55,7 @@ def _pitch_spread(sound, frames, voiced, sample_rate):
     import numpy as np
     lows, high, step = int(sample_rate / 400), int(sample_rate / 60), 0.05
     notes = []
-    for frame, keep in zip(frames, voiced):
+    for frame, keep in zip(frames, voiced, strict=False):
         if not keep:
             continue
         window = frame - frame.mean()

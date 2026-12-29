@@ -1,16 +1,16 @@
 """D4 and D5: the host guard and the recorder, as libraries with no product attached."""
 import json
 import sys
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timedelta, UTC
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT), str(ROOT / "services")]
 
-import jinx_guard                                                              # noqa: E402
-import jinx_observe                                                            # noqa: E402
+import jinx_guard
+import jinx_observe
 
-NOW = datetime(2026, 12, 29, 12, 0, tzinfo=timezone.utc)
+NOW = datetime(2026, 12, 29, 12, 0, tzinfo=UTC)
 
 
 def beat(**over):

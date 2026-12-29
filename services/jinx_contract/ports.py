@@ -10,7 +10,8 @@ down costs nothing at run time (a Protocol is only a type) and gives three thing
 
 Nothing here imports a service: the contract only describes.
 """
-from typing import Any, Iterator, Protocol, Sequence, runtime_checkable
+from typing import Any, Protocol, runtime_checkable
+from collections.abc import Iterator, Sequence
 
 
 @runtime_checkable

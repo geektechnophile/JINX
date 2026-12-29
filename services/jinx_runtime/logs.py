@@ -61,10 +61,10 @@ def setup(service="jinx", level="INFO"):
     root = logging.getLogger()
     root.setLevel(level)
     for handler in list(root.handlers):
-        if getattr(handler, "_jinx", False):
+        if getattr(handler, "jinx_json", False):
             root.removeHandler(handler)
     handler = logging.StreamHandler(sys.stdout)
-    handler._jinx = True
+    handler.jinx_json = True  # type: ignore[attr-defined]
     handler.setFormatter(JsonFormatter(service))
     root.addHandler(handler)
     logging.getLogger("httpx").setLevel("WARNING")        # its own lines are not this format and carry URLs

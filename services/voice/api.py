@@ -10,7 +10,7 @@ import base64
 import contextlib
 import os
 import time
-from datetime import datetime, timezone
+from datetime import datetime, UTC
 
 import httpx
 from fastapi import WebSocket, WebSocketDisconnect
@@ -89,7 +89,7 @@ def create_app(stt=None, tts=None, memory_url=None):
         return text, words
 
     async def the_energy(pcm, text):
-        at = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
+        at = datetime.now(UTC).isoformat().replace("+00:00", "Z")
         wpm, pause_share, pitch_sd = prosody.analyse(bytes(pcm), SAMPLE_RATE, text)
         base = cfg["energy"]["defaults"]                # fixed values stand in until there are 20 samples
         with contextlib.suppress(httpx.HTTPError):

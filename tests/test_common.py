@@ -1,12 +1,11 @@
 """The second wall (the network guard), the secret scan, the shared error format, and the command line."""
-import io, json, socket, subprocess, sys, time
+import json, time
 
 import httpx, pytest
 
 from jinx_contract import flat_schema, quote_is_real
 from jinx_runtime.errors import CODES, Fault, fault_from
 from jinx_cli.measure import report
-from jinx_runtime.netguard import Blocked
 from jinx_runtime.secretscan import scan
 from jinx_runtime.util import clip, tokens, uuid7
 

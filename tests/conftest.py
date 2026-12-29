@@ -7,10 +7,10 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT / "services"), str(ROOT / "tests")]
 os.environ.update(JINX_CONFIG=str(ROOT / "config/jinx.yaml"), QDRANT_KEY="test-key")
 
-from brain.api import create_app as brain_app                      # noqa: E402
-from fakes import FakeOllama, FakeQdrant, Server, fake_embed       # noqa: E402
-from memory.api import create_app as memory_app                    # noqa: E402
-from memory.vault import Vault, device_for                         # noqa: E402
+from brain.api import create_app as brain_app
+from fakes import FakeOllama, FakeQdrant, Server, fake_embed
+from memory.api import create_app as memory_app
+from memory.vault import Vault, device_for
 
 
 @pytest.fixture

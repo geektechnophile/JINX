@@ -9,14 +9,15 @@ A dated file (`data/agent/dream-YYYY-MM-DD`) keeps it to one run per night.
 import json
 import os
 import re
+from datetime import UTC
 
 WHISPER_LIMIT = 105                                     # words (section 8.6)
 WHISPER_SECONDS = 45
 
 
 def _day(now=None):
-    from datetime import datetime, timezone
-    return (now or datetime.now(timezone.utc)).strftime("%Y-%m-%d")
+    from datetime import datetime
+    return (now or datetime.now(UTC)).strftime("%Y-%m-%d")
 
 
 def already_ran(data_dir, day=None):
@@ -186,8 +187,8 @@ def dream(store, llm, events, *, data_dir="/data/agent", speak=None, now=None):
     report["stages"]["1_catch_up"] = {"concept_notes": noted}
 
     # 2 link: cross-day threads
-    from datetime import datetime, timedelta, timezone
-    cutoff = (datetime.now(timezone.utc) - timedelta(days=7)).strftime("%Y-%m-%dT%H:%M:%S.000Z")
+    from datetime import datetime, timedelta
+    cutoff = (datetime.now(UTC) - timedelta(days=7)).strftime("%Y-%m-%dT%H:%M:%S.000Z")
     week = [s for s in (store.seeds() or []) if (s.get("captured_at") or "") >= cutoff]
     linked = link_threads(store, llm, week=week)
     report["stages"]["2_link"] = {"links": [e.get("id") for e in linked]}

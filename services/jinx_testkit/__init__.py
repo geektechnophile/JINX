@@ -65,7 +65,7 @@ class Replay:
         return path
 
     @classmethod
-    def load(cls, path) -> "Replay":
+    def load(cls, path) -> Replay:
         path = Path(path)
         if not path.exists():
             return cls()

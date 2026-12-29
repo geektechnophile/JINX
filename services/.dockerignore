@@ -1,4 +1,12 @@
-**/__pycache__
-Dockerfile
-.dockerignore
-requirements.in
+# The build context is code. Anything that is data, a cache or a local secret must not be copied in:
+# the image is read-only at runtime, so a stray copy is a stray copy forever.
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+*.log
+.env
+.env.*
+data/
+Dockerfile*

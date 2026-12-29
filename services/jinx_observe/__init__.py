@@ -39,7 +39,7 @@ def _percentile(values, share):
     if not values:
         return None
     ordered = sorted(values)
-    index = min(len(ordered) - 1, max(0, int(round(share * (len(ordered) - 1)))))
+    index = min(len(ordered) - 1, max(0, round(share * (len(ordered) - 1))))
     return ordered[index]
 
 

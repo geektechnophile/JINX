@@ -87,7 +87,7 @@ class RequestLog:
 
         try:
             await self.app(scope, receive, watch)
-        except Exception as e:                      # noqa: BLE001 - the last net before the socket
+        except Exception as e:
             # Starlette answers a crash that its own middleware caught (our handler wrote the
             # problem document) and then re-raises so the server logs it. The log line is ours, so
             # the re-raise is swallowed here instead of printed twice as a bare traceback.
@@ -113,15 +113,18 @@ class RequestLog:
 
 
 def make_app(name, health=dict, lifespan=None):
-    from fastapi import FastAPI, Request
+    from fastapi import FastAPI
     from fastapi.exceptions import RequestValidationError
     from fastapi.responses import JSONResponse
     from jinx_runtime import logs
     from jinx_runtime.errors import Fault
 
     # No /docs page: it loads scripts from a website. No telemetry: FastAPI can send requests and errors to a server.
+    # Typed as Any for mypy: this build of FastAPI accepts the dict, but its stub declares a
+    # TelemetryConfig. The dict is what turns every outbound telemetry switch off.
     app = FastAPI(title=name, docs_url=None, redoc_url=None, openapi_url=None,
-                  telemetry=dict.fromkeys(("auto_configure", "tracing", "metrics", "logs", "operation_spans"), False),
+                  telemetry=dict.fromkeys(("auto_configure", "tracing", "metrics", "logs", "operation_spans"),
+                                          False),  # type: ignore[arg-type]
                   lifespan=lifespan or (lambda _: contextlib.nullcontext()))
 
     def answer(fault, request=None):

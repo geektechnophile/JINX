@@ -59,7 +59,7 @@ class FakeEmbedder:
         vector = [0.0] * self.dim
         for word in (text or "").lower().split():
             digest = hashlib.sha256(word.encode()).digest()
-            for n in range(0, min(len(digest), 8)):
+            for n in range(min(len(digest), 8)):
                 vector[int.from_bytes(digest[n:n + 2], "big") % self.dim] += 1.0
         norm = math.sqrt(sum(v * v for v in vector)) or 1.0
         return [v / norm for v in vector]

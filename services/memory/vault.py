@@ -1,5 +1,5 @@
 """Keys and the encrypted database. Nothing can be read until the owner hands over the master key."""
-import base64, hashlib, json, os, secrets, threading
+import base64, hashlib, json, secrets, threading
 from contextlib import contextmanager
 from pathlib import Path
 

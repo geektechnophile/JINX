@@ -1,7 +1,6 @@
 """Sprint 2: personas, the Boardroom of One, mood lines and the face channel."""
 import json
 
-import pytest
 
 from brain.expressions import MOODS, MoodStripper, face
 from brain.router import route
@@ -86,7 +85,7 @@ def test_a_named_persona_answers_in_character_and_gets_its_face(stack):
     assert status == 200 and lines[0]["persona"] == "deadpool"
     assert kinds[0] == "start" and kinds[1] == "mood" and kinds[-1] == "end" and set(kinds[2:-1]) == {"text"}
     end = lines[-1]
-    assert end["response"]["persona"] == "deadpool" and "eye_roll" == end["style"]["mood"]
+    assert end["response"]["persona"] == "deadpool" and end["style"]["mood"] == "eye_roll"
     assert end["response"]["expression_state"]["eyes"] == "eye_roll" and end["style"]["lip_range"] == 1.3
     system = stack.ollama.prompts[-1]["messages"][0]["content"] + stack.ollama.prompts[-1]["messages"][-2]["content"]
     assert "Deadpool" in system and "fourth wall" in system
@@ -124,7 +123,7 @@ def test_a_model_that_cannot_answer_in_that_shape_still_gets_three_critiques(sta
     assert status == 200 and lines[-1]["type"] == "end"
     prompts = stack.ollama.prompts[-4:]
     assert len(prompts) == 4                                   # one failed merged try, three critics, one answer
-    for name, p_ in zip(("Architect", "Skeptic", "Lateral"), prompts[:3]):
+    for name, p_ in zip(("Architect", "Skeptic", "Lateral"), prompts[:3], strict=False):
         assert name in json.dumps(p_["messages"]) and p_["options"]["temperature"] == 0.2
     assert "One file is enough." in json.dumps(prompts[3]["messages"])
 

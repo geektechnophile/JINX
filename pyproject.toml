@@ -1,0 +1,72 @@
+# Tooling only: the services run from source trees (see services/pyproject.toml? no — one image,
+# packages/ for the reusable ones), so this file exists to hold the settings for the checks that
+# CI runs, in one place, next to nothing that could confuse a build.
+
+[project]
+name = "jinx-workspace"
+version = "2.0.0"
+description = "Lint, type and test settings for the JINX stack. Not installed: see packages/."
+requires-python = ">=3.11"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
+filterwarnings = []          # warnings are printed, not fatal: the dependencies own most of them
+markers = [
+    "slow: takes more than a few seconds",
+    "needs_gpu: needs a real card; skipped where there is none",
+]
+
+[tool.ruff]
+target-version = "py311"
+line-length = 120
+exclude = ["dist", "data", "node_modules", "clients/desktop-ui", "tests/stack-test.yml"]
+
+[tool.ruff.lint]
+# The default set, plus the bugbears: a mutable default, a comparison to None, an unused loop
+# variable. Security and complexity are deliberately not switched on wholesale: a refactor that
+# turns 40 warnings into 0 is not worth a diff nobody can review, and the real ones are fixed.
+select = ["E", "F", "W", "B", "UP", "C4", "SIM", "RET", "PIE", "TID", "RUF"]
+# Import order is deliberately not a rule here: `jinx_runtime.app.run` imports the network guard
+# before anything else so nothing can open a socket first, and netguard is imported first in every
+# entry point for the same reason. A sorter would quietly undo a security property.
+ignore = [
+    "E501",     # line length is a style, and the comments here are long on purpose
+    "B008",     # FastAPI's Depends()/Header() in a default is the framework's idiom
+    "B904",     # `raise ... from None` where the message is the whole story is intentional
+    "SIM105",   # contextlib.suppress is used where it reads better; if/else reads worse
+    "RUF001", "RUF002", "RUF003",   # the typographic quotes and dashes are deliberate
+    # House style, kept on purpose. Each of these is a paragraph of this codebase's voice:
+    "E401",     # `import contextlib, importlib, logging, os, sys` on one line reads as one thought
+    "E701", "E731",   # `if x: return y` and a named lambda in a dict of handlers
+    "E741",     # `l`, `O` are not used, but `e` and `i` in a loop are fine
+    "RUF012",   # a pydantic model field default is copied per instance; ruff cannot see that
+    "RUF059",   # unpacking a tuple to name its parts, using one of them
+    "RUF005",   # `[a] + b` where a list literal is clearer than a splat
+    "RUF043",   # pytest.raises(match=...) with a dot in the pattern is intentional
+    "SIM905",   # a long string split over two lines
+    "UP034",    # parentheses around a return value, for symmetry with a long expression
+]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["B011", "B017", "SIM117", "E402"]   # sys.path comes first, then the imports it enables
+"scripts/*" = ["T201", "E402"]                    # a script's job is to print, and to add services/ first
+"services/avatar_router.py" = ["F401"]            # re-exports the viseme helpers as its own surface
+"services/jinx_cli/client.py" = ["F401"]          # imports httpx for the type of its `http` attribute
+
+[tool.mypy]
+python_version = "3.11"
+mypy_path = "services:scripts"
+files = ["services/jinx_runtime", "services/jinx_guard", "services/jinx_observe", "services/jinx_ladder", "services/jinx_speech"]
+# The four new runtime modules are typed and checked on every commit. The five services are
+# annotated in places but were written before this file existed; turning them on wholesale today
+# would be one 400-line commit of `# type: ignore`. They are the next step, not this one.
+ignore_missing_imports = true
+warn_unused_ignores = true
+warn_redundant_casts = true
+no_implicit_optional = true
+check_untyped_defs = true
+
+[[tool.mypy.overrides]]
+module = ["tests.*"]
+ignore_errors = true

@@ -10,11 +10,11 @@ import os
 import secrets
 import sqlite3
 import time
-from datetime import datetime, timezone
+from datetime import datetime, UTC
 
 
 def now_iso():
-    return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%f")[:-3] + "Z"
+    return datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%S.%f")[:-3] + "Z"
 
 
 def stamp_key(stamp):
@@ -74,9 +74,9 @@ class Store:
 
     def pairing_create(self, kind):
         pid, code = secrets.token_hex(8), f"{secrets.randbelow(1000000):06d}"
-        expires = datetime.now(timezone.utc).timestamp() + 300  # one code, five minutes
+        expires = datetime.now(UTC).timestamp() + 300  # one code, five minutes
         self.db.execute("INSERT INTO pairings (id, kind, code, expires_at, created_at) VALUES (?,?,?,?,?)",
-                        (pid, kind, code, datetime.fromtimestamp(expires, timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%f")[:-3] + "Z", now_iso()))
+                        (pid, kind, code, datetime.fromtimestamp(expires, UTC).strftime("%Y-%m-%dT%H:%M:%S.%f")[:-3] + "Z", now_iso()))
         self.db.commit()
         return {"id": pid, "kind": kind, "code": code, "expires_in": 300}
 

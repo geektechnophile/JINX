@@ -6,7 +6,6 @@ push to talk, transcript, speech and lips — before the weights are there.
 """
 import numpy as np
 
-from voice.lip import shapes_from_timings
 
 
 class DemoSTT:

@@ -72,7 +72,7 @@ def report(first, stats, fit, config_now):
     in_time = sum(f < TARGET for f in first)
     p95 = sorted(first)[max(0, round(0.95 * len(first)) - 1)]
     # Tokens per second until the first word, for the slowest 5%. Everything before the first word counts, except the search.
-    rate = sorted(s["prompt_tokens"] / max(f - s["search_ms"] / 1000, 0.01) for f, s in zip(first, stats))[len(first) // 20]
+    rate = sorted(s["prompt_tokens"] / max(f - s["search_ms"] / 1000, 0.01) for f, s in zip(first, stats, strict=False))[len(first) // 20]
     best = max(1200, min(6000, int(rate * (TARGET - 0.2 - max(s["search_ms"] for s in stats) / 1000)) // 100 * 100))
     fast, complete = in_time >= 0.95 * len(first), sum(s["memory_complete"] for s in stats)
     on_gpu = bool(fit) and all(m["size_vram"] >= m["size"] for m in fit)

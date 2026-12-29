@@ -129,5 +129,5 @@ def load(env=None) -> Settings:
     """The settings, or E_CONFIG with the list of what is wrong. Called before a service listens."""
     try:
         return settings(env)
-    except Exception as e:                                   # noqa: BLE001 - pydantic's message is the value
+    except Exception as e:
         raise Fault("E_CONFIG", f"{e}") from None
