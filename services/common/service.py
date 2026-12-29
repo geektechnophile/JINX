@@ -9,9 +9,13 @@ log = logging.getLogger("jinx")
 def run(target):
     """target is "module:function". Used by every `python -m <service>`."""
     install_network_guard()                       # before any other import, so nothing slips past it
-    from common import secretscan
+    from common import modules, secretscan
     if hits := secretscan.scan(["/app", "/config"]):
         sys.exit("Refusing to start. FOUND: " + ", ".join(hits))
+    # The manifests are the shape of the stack: a provider that is missing is a message here,
+    # at startup, not a 500 in the middle of an answer.
+    if problems := modules.check():
+        sys.exit("Refusing to start:\n  " + "\n  ".join(problems))
     import uvicorn
     logging.basicConfig(level="INFO", format="%(levelname)s %(message)s")
     logging.getLogger("httpx").setLevel("WARNING")

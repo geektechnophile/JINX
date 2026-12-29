@@ -1,0 +1,10 @@
+# The only container with published ports: Caddy reads config/Caddyfile, which holds the origin rules.
+name: gateway
+version: "2.0.0"
+provides: [edge]
+requires:
+  modules: [llm, agent, voice, memory, sync]
+  external: []
+data: []                     # no state of its own: the certificates are mounted read-only
+policy: {network: lan, publishes: true}
+health: /

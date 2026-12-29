@@ -1,0 +1,9 @@
+name: brain
+version: "2.0.0"
+provides: [llm]
+requires:
+  modules: [memory]            # the prompt comes from memory, the numbers go back to it
+  external: [ollama]
+data: []
+policy: {network: none, publishes: false}
+health: /healthz

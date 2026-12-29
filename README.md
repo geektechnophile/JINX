@@ -82,6 +82,8 @@ the measured numbers on real hardware are listed as open in the design document 
 | **talk to it in a browser** | `cd clients/desktop-ui && npm install && npm run dev` → open `http://localhost:5173` |
 | **have the floating desktop window** | `cd clients/desktop-ui && npm run build && npm run electron` (Electron libs in the [runbook](docs/RUN-AND-UPDATE.md#3-the-avatar-ui)) |
 | **use it from the terminal** | `scripts/jinx ask "…"`, `idea "…"`, `principle "…"`, `find "…"`, `ideas`, `principles`, `backup`, `status`, `measure`, `lock` |
+| **see why it is slow, or what the GPU is doing** | `scripts/jinx doctor` — stack, which model is loaded and how much of it is really in VRAM, GPU, per-container memory, disk, and the last five turns with first-word latency |
+| **see what the stack is made of** | `scripts/jinx modules` — every module's provides/needs from its `module.yaml`, plus the contradictions that would stop it starting |
 | **start / stop / watch logs** | `docker compose up -d` · `stop` · `down` · `logs -f <service>` · `ps` |
 | **prove nothing gets out** | `scripts/verify_airgap.sh` (every JINX line `SEALED`) |
 | **run the tests** | `scripts/test.sh` — 160+ tests, offline, no GPU needed |

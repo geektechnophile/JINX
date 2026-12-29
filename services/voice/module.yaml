@@ -1,0 +1,9 @@
+name: voice
+version: "2.0.0"
+provides: [voice]
+requires:
+  modules: []
+  external: []                 # the engines live in the image, the models in ./models
+data: []
+policy: {network: none, publishes: false}
+health: /healthz

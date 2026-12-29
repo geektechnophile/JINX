@@ -1,0 +1,9 @@
+name: sync
+version: "2.0.0"
+provides: [sync]
+requires:
+  modules: [memory]
+  external: []
+data: [data/sync]
+policy: {network: lan, publishes: false}   # reached through the gateway only, TLS + pairing
+health: /healthz

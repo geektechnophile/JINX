@@ -1,0 +1,9 @@
+name: avatar
+version: "2.0.0"
+provides: [avatar]
+requires:
+  modules: [llm, voice]        # answers from the brain, speaks through the voice service
+  external: []
+data: []                       # wav clips are held in RAM, bounded (see AudioClips)
+policy: {network: lan, publishes: true}    # ws 8765 for the desktop UI, phone and watch
+health: /healthz               # HEALTH_PORT=8765

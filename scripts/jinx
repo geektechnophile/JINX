@@ -9,9 +9,17 @@
 #   scripts/jinx measure [100]    how fast does the first word come?
 #   scripts/jinx lock             close the memory and drop the key
 #   scripts/jinx doctor           is it healthy, where is the GPU memory going, how fast were the last turns
+#   scripts/jinx modules          what this stack is made of, and whether the parts fit together
 set -euo pipefail
 cd "$(dirname "$(readlink -f "$0")")/.."
 case ${1:-} in doctor) exec scripts/doctor.sh ;; esac
+# Works while the stack is down: it only reads the manifests and config/jinx.yaml.
+case ${1:-} in modules)
+  shift
+  app --network none -v "$PWD/config:/config:ro" -e JINX_CONFIG=/config/jinx.yaml "$APP" python -m common.modules "$@"
+  exit $?
+  ;;
+esac
 case ${1:-} in help | -h | --help) sed -n '2,/^set /{/^set /d;s/^# \{0,1\}//;p}' scripts/jinx; exit ;; esac
 . scripts/lib.sh
 
