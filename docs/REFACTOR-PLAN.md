@@ -43,7 +43,7 @@ Status legend: `[x]` done and pushed, `[~]` partly done (the row says what is le
 
 | # | Change | Benefit | Effort | Status |
 |---|---|---|---|---|
-| C1 | `ladder` module: per-port fallbacks (brain→small, memory→SQLite FTS, voice→captions, avatar→text) | degradation instead of 500s, and the user is told | M | `[ ]` |
+| C1 | `ladder` module: per-port fallbacks (brain→small, memory→SQLite FTS, voice→captions, avatar→text) | degradation instead of 500s, and the user is told | M | `[x]` `jinx_ladder` names the rungs of a port and keeps the ones passed over. Memory: `/internal/v1/similar` answers by words when the index is dead, and both search routes say which rung spoke in `x-ladder` / `x-degraded`. Voice already fell to captions; its notice now comes from the ladder's `NOTE` |
 | C2 | One breaker for every dependency (generalise `agent.breaker`) | a dead dependency cannot stall a turn | S | `[x]` `jinx_runtime.breaker.Breaker`; the LLM queue uses it and the brain's memory client opens after 5 failures instead of waiting 30 s each. Only transport errors and 5xx count |
 | C3 | Ready = own health **and** dependencies healthy | orchestration stops lying about `Up` | S | `[x]` `/healthz` reports `deps` from `HEALTH_DEPS` (brain, agent). Reported, never enforced: a container must not restart because a neighbour did |
 | C4 | Disk guard: under 2 GB, memory is read-only and the dream cycle pauses | no silent write failures on a full disk | S | `[x]` `jinx_runtime.diskguard`, checked in `Vault.tx()`: a full disk is `E_DISK` and nothing is written |

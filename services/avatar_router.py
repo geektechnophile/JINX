@@ -29,6 +29,7 @@ import time
 import uuid
 
 import httpx
+import jinx_ladder
 from pydantic import BaseModel, Field
 from starlette.applications import Starlette
 from starlette.requests import Request
@@ -417,7 +418,7 @@ class Router:
             if url is None and not s.voice_note:    # say once that the lips are waiting for the voice
                 s.voice_note = True
                 await s.send("error", {"code": "E_VOICE",
-                                       "message": "The voice is not available right now — captions only.",
+                                       "message": jinx_ladder.NOTE["voice"],
                                        "recoverable": True})
             await s.send("speech", {"replyId": rid, "index": i, "text": part, "audioUrl": url,
                                     "duration": round(dur, 2), "visemes": vis, "words": [],

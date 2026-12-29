@@ -31,6 +31,22 @@ class Search:
     def __init__(self, vault, index, embed, settings):
         self.vault, self.index, self.embed, self.set = vault, index, embed, settings
 
+    def find_words(self, text, entities=MEMORY, limit=8):
+        """The words-only rung of the ladder: the full-text index, no vectors, no Qdrant.
+
+        Same index as the hybrid search, without the meaning half, so a dead index still finds the
+        note that says the word you said.
+        """
+        words = content_words(text)
+        if not words:
+            return []
+        query = " OR ".join(f'"{w}"' for w in words)
+        with self.vault.tx() as db:
+            return [dict(r) for r in db.execute(
+                f"""SELECT entity, entity_id, snippet(search_fts, 2, '', '', ' … ', 60) AS piece FROM search_fts
+                    WHERE search_fts MATCH ? AND entity IN ({','.join('?' * len(entities))}) ORDER BY rank LIMIT ?""",
+                (query, *entities, limit))]
+
     def find(self, text, entities=(*MEMORY, "principles"), limit=8, max_tokens=None, domain=None, skip=(), vector=None):
         """Returns (items, complete). complete is False when Qdrant is down and only words were searched."""
         words, s = content_words(text), self.set

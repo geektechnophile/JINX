@@ -3,9 +3,10 @@ import contextlib, os, threading
 from datetime import datetime, timedelta, timezone
 from typing import Annotated, Literal
 
-from fastapi import Depends, Header
+from fastapi import Depends, Header, Response
 from pydantic import Field
 
+import jinx_ladder
 from jinx_runtime import metrics as c_metrics
 from jinx_runtime.config import config
 from jinx_contract import Device, Domain, EnergyState, M
@@ -108,6 +109,15 @@ class Reply(M):
     session_id: str
     text: Text
     persona: str
+
+
+def seed_fields(db, entity, record_id):
+    """The extra columns the contradiction detector wants for an idea; nothing for other tables."""
+    if entity != "thought_seeds":
+        return {}
+    seed = db.execute("SELECT captured_at, domain, status, transcript FROM thought_seeds WHERE id = ?",
+                      (record_id,)).fetchone()
+    return dict(seed) if seed else {}
 
 
 def create_app(data="/data", models="/models", qdrant_url=None, embed=None):
@@ -543,36 +553,59 @@ def create_app(data="/data", models="/models", qdrant_url=None, embed=None):
             return [dict(r) for r in db.execute("SELECT * FROM v_stale_ideas")]
 
     @app.post("/internal/v1/similar")
-    def internal_similar(body: dict):
-        """True cosine similarity against one table, for the contradiction detector (8.7 step 1)."""
-        from memory.search import QUERY_PREFIX
-        vector = embed([QUERY_PREFIX + body["text"]])[0]
-        out = []
-        with vault.tx() as db:
-            for entity in body.get("entities", ["principles"]):
-                for record_id, chunk, score in index.search(vector, entity,
-                                                            body.get("limit", 8), body.get("min", 0.0)):
-                    full = store.live_text(db, entity, record_id)
-                    if not full:
-                        continue
-                    row = {"entity": entity, "id": record_id,
-                           "similarity": round(float(score), 4), "text": full}
-                    if entity == "thought_seeds":
-                        seed = db.execute(
-                            "SELECT captured_at, domain, status, transcript FROM thought_seeds WHERE id = ?",
-                            (record_id,)).fetchone()
-                        if seed:
-                            row.update(captured_at=seed["captured_at"], domain=seed["domain"],
-                                       status=seed["status"], transcript=seed["transcript"])
-                    out.append(row)
-        out.sort(key=lambda r: -r["similarity"])
-        return out[:body.get("limit", 8)]
+    async def internal_similar(body: dict, response: Response):
+        """True cosine similarity against one table, for the contradiction detector (8.7 step 1).
+
+        Two rungs: by meaning, then by words. A dead index lowers the answer to the full-text one
+        instead of failing the check that asked, and the headers say which rung spoke.
+        """
+        from starlette.concurrency import run_in_threadpool
+
+        entities = body.get("entities", ["principles"])
+        limit = body.get("limit", 8)
+
+        async def by_meaning():
+            from memory.search import QUERY_PREFIX
+            vector = embed([QUERY_PREFIX + body["text"]])[0]
+
+            def look():
+                out = []
+                with vault.tx() as db:
+                    for entity in entities:
+                        for record_id, chunk, score in index.search(vector, entity, limit, body.get("min", 0.0)):
+                            full = store.live_text(db, entity, record_id)
+                            if not full:
+                                continue
+                            out.append({"entity": entity, "id": record_id, "similarity": round(float(score), 4),
+                                        "text": full, **seed_fields(db, entity, record_id)})
+                return out
+            return await run_in_threadpool(look)
+
+        async def by_words():
+            def look():
+                out = []
+                with vault.tx() as db:
+                    for rank, hit in enumerate(search.find_words(body["text"], tuple(entities), limit)):
+                        if not (full := store.live_text(db, hit["entity"], hit["entity_id"])):
+                            continue
+                        out.append({"entity": hit["entity"], "id": hit["entity_id"],
+                                    "similarity": round(1 / (1 + rank), 4), "text": full,
+                                    **seed_fields(db, hit["entity"], hit["entity_id"])})
+                return out
+            return await run_in_threadpool(look)
+
+        result = await jinx_ladder.Ladder("memory", [("meaning", by_meaning), ("words", by_words)]).call()
+        response.headers.update(jinx_ladder.headers(result))
+        return sorted(result.value, key=lambda r: -r["similarity"])[:limit]
 
     @app.post("/internal/v1/search")
-    def internal_search(body: dict):
+    def internal_search(body: dict, response: Response):
         """What the agent may read, by meaning (section 8.5 read tools)."""
-        results, _ = search.find(body["text"], tuple(body.get("types", ["thought_seeds"])),
-                                 body.get("limit", 8), 400)
+        results, complete = search.find(body["text"], tuple(body.get("types", ["thought_seeds"])),
+                                        body.get("limit", 8), 400)
+        response.headers["x-ladder"] = "meaning" if complete else "words"
+        if not complete:
+            response.headers["x-degraded"] = "meaning"      # the answer is real, just wordier
         return results
 
     @app.get("/internal/v1/seeds")

@@ -179,3 +179,29 @@ def test_the_same_text_is_never_embedded_twice():
     cache(["gamma", "delta", "alpha"])
     assert calls[1] == ["gamma", "delta"]                     # alpha again from the cache
     assert len(cache) <= 3                                    # and the cache itself is bounded
+
+
+def test_the_similar_check_falls_to_words_when_the_index_is_dead(stack):
+    """C1: the contradiction detector still gets an answer, and the headers admit it is a weaker one."""
+    stack.mem("POST", "ideas", {"text": "The invoice app must stay offline and store SQLite copies"})
+    stack.settle()
+    stack.qdrant.down = True
+    url = f"{stack.memory.url}/internal/v1/similar"
+    r = stack.http.post(url, json={"text": "offline invoice app", "entities": ["thought_seeds"]})
+    assert r.status_code == 200 and r.headers["x-ladder"] == "words"
+    assert r.headers["x-degraded"] == "meaning" and r.json()[0]["text"].startswith("The invoice app")
+    stack.qdrant.down = False
+    stack.memory_app.state.index.down_until = 0.0     # the 15 s cooldown after a dead server has passed
+    r = stack.http.post(url, json={"text": "offline invoice app", "entities": ["thought_seeds"]})
+    assert r.headers["x-ladder"] == "meaning" and "x-degraded" not in r.headers
+
+
+def test_the_search_route_says_which_rung_answered(stack):
+    stack.mem("POST", "ideas", {"text": "The invoice app runs on SQLite"})
+    stack.settle()
+    url = f"{stack.memory.url}/internal/v1/search"
+    r = stack.http.post(url, json={"text": "invoice app"})
+    assert r.headers["x-ladder"] == "meaning" and "x-degraded" not in r.headers and r.json()
+    stack.qdrant.down = True
+    r = stack.http.post(url, json={"text": "invoice app"})
+    assert r.headers["x-ladder"] == "words" and r.headers["x-degraded"] == "meaning" and r.json()
